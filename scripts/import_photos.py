@@ -1,61 +1,156 @@
-"""Import local albums without changing the originals. Requires Pillow."""
+"""Add or update local album photos without changing the originals."""
+import argparse
+from contextlib import contextmanager
+import filecmp
+import hashlib
+import json
+import os
 from pathlib import Path
-from PIL import Image, ImageOps
-import argparse, hashlib, json, re
+import re
+import tempfile
 
-parser = argparse.ArgumentParser()
-parser.add_argument('source', nargs='?', default=str(Path.home() / 'Downloads/Nono'))
-args = parser.parse_args()
-root = Path(args.source).expanduser()
-out = Path(__file__).resolve().parents[1] / 'dist'
-(out / 'assets').mkdir(parents=True, exist_ok=True)
-existing = {}
-existing_paragraphs = {}
-existing_lead_photos = {}
-existing_photo_layouts = {}
-existing_compact_text = {}
-if (out / 'albums.json').exists():
-    existing_albums = json.loads((out / 'albums.json').read_text())
-    existing = {a['name']:a['subtitle'] for a in existing_albums}
-    existing_compact_text = {a['name']:a['compactText'] for a in existing_albums if 'compactText' in a}
-    existing_photo_layouts = {p['id']:{k:p[k] for k in ('overviewPosition','displayScale') if k in p} for a in existing_albums for p in a['photos']}
-    existing_lead_photos = {a['name']:a['leadPhotoId'] for a in existing_albums if 'leadPhotoId' in a}
-    existing_paragraphs = {a['name']:a['paragraphs'] for a in existing_albums if 'paragraphs' in a}
-albums = []
-for album in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith('.')):
-    photos = []
-    for folder in sorted(p for p in album.iterdir() if p.is_dir()):
-        size = folder.name.strip().lower().replace('mediulm', 'medium')
-        if size not in ('large', 'medium', 'small'):
-            print(f'Skipping unrecognized folder: {folder}'); continue
-        for file in sorted(folder.rglob('*')):
-            if file.suffix.lower() not in ('.jpg','.jpeg','.png','.webp','.heic'): continue
-            rel = str(file.relative_to(root))
-            key = hashlib.sha256(rel.encode()).hexdigest()[:16]
-            with Image.open(file) as original:
-                img = ImageOps.exif_transpose(original).convert('RGB')
-                width,height = img.size
-                for suffix, maximum in [('thumb',{'large':640,'medium':480,'small':320}[size]),('full',1600)]:
-                    copy = img.copy(); copy.thumbnail((maximum,maximum))
-                    copy.save(out / 'assets' / f'{key}-{suffix}.webp', 'WEBP', quality=83, method=6)
-            stem = file.stem
-            if re.fullmatch(r'[a-fA-F0-9-]{32,36}(?: \(\d+\))?', stem): caption = f'Memory {len(photos)+1:02d}'
-            else:
-                caption = re.sub(r'^(IMG|DSC|PXL)[_ -]*', 'Moment ', stem, flags=re.I)
-                caption = re.sub(r'[_-]+', ' ', caption).strip()
-            photos.append({'id':key,'size':size,'caption':caption,'width':width,'height':height,
-                           'src':f'assets/{key}-thumb.webp','full':f'assets/{key}-full.webp','source':rel})
-    if photos:
-        albums.append({'name':album.name,'subtitle':existing.get(album.name,'A little space for the story of these moments. Words to come.'),'photos':photos})
-for album in albums:
-    for photo in album['photos']:
-        photo.update(existing_photo_layouts.get(photo['id'], {}))
-    if album['name'] in existing_compact_text:
-        album['compactText'] = existing_compact_text[album['name']]
-    lead = existing_lead_photos.get(album['name'])
-    if any(p['id'] == lead for p in album['photos']):
-        album['leadPhotoId'] = lead
-    if album['name'] in existing_paragraphs and ' '.join(existing_paragraphs[album['name']]) == album['subtitle']:
-        album['paragraphs'] = existing_paragraphs[album['name']]
-(out / 'albums.json').write_text(json.dumps(albums,ensure_ascii=False,indent=2)+'\n')
-print(f'Imported {sum(len(a["photos"]) for a in albums)} images across {len(albums)} albums.')
+from PIL import Image, ImageOps
+
+
+SITE = Path(__file__).resolve().parents[1] / 'dist'
+THUMB_SIZES = {'large': 640, 'medium': 480, 'small': 320}
+EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif'}
+
+
+@contextmanager
+def import_lock(site):
+    # The OS releases the lock even when an import is interrupted.
+    key = hashlib.sha256(str(site.resolve()).encode()).hexdigest()
+    with (Path(tempfile.gettempdir()) / f'nono-import-{key}.lock').open('a+b') as lock:
+        if os.name == 'nt':
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def album_files(album):
+    for entry in sorted(album.iterdir()):
+        if entry.name.startswith('.'):
+            continue
+        if entry.is_file():
+            if entry.suffix.lower() in EXTENSIONS:
+                yield entry, 'medium'
+            continue
+        size = entry.name.strip().lower().replace('mediulm', 'medium')
+        if size not in THUMB_SIZES:
+            print(f'Skipping unrecognised size folder: {entry}')
+            continue
+        for photo in sorted(entry.rglob('*')):
+            if photo.is_file() and photo.suffix.lower() in EXTENSIONS and not photo.name.startswith('.'):
+                yield photo, size
+
+
+def source_checksum(file):
+    digest = hashlib.sha256()
+    with file.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def default_caption(stem, number):
+    if re.fullmatch(r'[a-fA-F0-9-]{32,36}(?: \(\d+\))?', stem):
+        return f'Memory {number:02d}'
+    stem = re.sub(r'^(IMG|DSC|PXL)[_ -]*', 'Moment ', stem, flags=re.I)
+    return re.sub(r'[_-]+', ' ', stem).strip()
+
+
+def encode_photo(file, size, prefix, stage, site, previous):
+    if file.suffix.lower() in {'.heic', '.heif'} and file.suffix.lower() not in Image.registered_extensions():
+        try:
+            from pillow_heif import register_heif_opener
+        except ImportError:
+            raise ValueError(f'{file}: install pillow-heif to import HEIC/HEIF photos.') from None
+        register_heif_opener()
+
+    with Image.open(file) as original:
+        image = ImageOps.exif_transpose(original).convert('RGB')
+    # Strip embedded EXIF, including location, before saving either size.
+    image.info.clear()
+    result = {'width': image.width, 'height': image.height}
+    for field, label, maximum in [('full', 'full', 1600), ('src', 'thumb', THUMB_SIZES[size])]:
+        image.thumbnail((maximum, maximum), Image.Resampling.LANCZOS)
+        name = f'{prefix}-{label}.webp'
+        output = stage / name
+        image.save(output, 'WEBP', quality=83, method=4)
+        old = previous.get(field)
+        if old and (site / old).is_file() and filecmp.cmp(output, site / old, shallow=False):
+            result[field] = old
+            output.unlink()
+        else:
+            result[field] = f'assets/{name}'
+    return result
+
+
+def import_photos(source, site=SITE):
+    manifest = site / 'albums.json'
+    assets = site / 'assets'
+    assets.mkdir(parents=True, exist_ok=True)
+    added = updated = skipped = 0
+    with import_lock(site), tempfile.TemporaryDirectory(dir=site.parent) as temporary:
+        stage = Path(temporary)
+        albums = json.loads(manifest.read_text(encoding='utf-8')) if manifest.exists() else []
+        by_name = {album['name']: album for album in albums}
+        old_assets = {p[k] for a in albums for p in a['photos'] for k in ('src', 'full')}
+        for directory in sorted(source.iterdir()):
+            if not directory.is_dir() or directory.name.startswith('.'):
+                continue
+            album = by_name.get(directory.name)
+            if album is None:
+                album = {'name': directory.name, 'subtitle': '', 'photos': []}
+            known = {photo['source']: photo for photo in album['photos'] if 'source' in photo}
+            for file, size in album_files(directory):
+                relative = file.relative_to(source).as_posix()
+                photo = known.get(relative)
+                checksum = source_checksum(file)
+                if (photo and checksum == photo.get('sourceSha256')
+                        and all((site / photo[field]).is_file() for field in ('src', 'full'))):
+                    skipped += 1
+                    continue
+                if photo is None:
+                    photo = {'id': hashlib.sha256(relative.encode()).hexdigest()[:16], 'size': size,
+                             'caption': default_caption(file.stem, len(album['photos']) + 1), 'source': relative}
+                    album['photos'].append(photo)
+                    added += 1
+                else:
+                    updated += 1
+                prefix = f"{photo['id']}-{checksum[:12]}"
+                try:
+                    photo.update(encode_photo(file, size, prefix, stage, site, photo))
+                except (OSError, Image.DecompressionBombError) as error:
+                    raise ValueError(f'Could not import {file}: {error}') from error
+                photo['sourceSha256'] = checksum
+            if album['photos'] and directory.name not in by_name:
+                albums.append(album)
+
+        if added or updated:
+            # Publish complete previews before atomically making the new album list visible.
+            for output in stage.glob('*.webp'):
+                os.replace(output, assets / output.name)
+            data = stage / 'albums.json'
+            data.write_text(json.dumps(albums, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+            os.replace(data, manifest)
+            current_assets = {p[k] for a in albums for p in a['photos'] for k in ('src', 'full')}
+            for old in old_assets - current_assets:
+                if Path(old).parent == Path('assets'):
+                    (site / old).unlink(missing_ok=True)
+    print(f'{added} added, {updated} updated, {skipped} already imported.')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('source', nargs='?', type=Path, default=Path.home() / 'Downloads/Nono')
+    args = parser.parse_args()
+    try:
+        import_photos(args.source.expanduser())
+    except (OSError, ValueError) as error:
+        parser.exit(1, f'Import failed: {error}\n')

@@ -1,6 +1,6 @@
-# My Nono
+# Zach & Nono
 
-A local, mobile-first world of 80 photos in eight loose albums. Photos fill a loosely clustered heart, with space reserved around the opening message and album titles. Pinching all the way out fits the whole heart on screen. The opening message is reproduced exactly. All text uses locally bundled Newsreader on a white background; font licensing is included in assets/newsreader-OFL.txt. Drag or swipe in any direction. Phones start slightly farther out and use manual pinch zoom only; desktop keeps the gentle growth when settling near an album. Zoom stays fixed during an active drag or scroll. The message and all on-screen photos stay visible, and neighboring albums never shrink or fade away. Desktop gestures gently settle near a cluster center; mobile pans freely with no snapping. There is no header, footer, toolbar, or album list.
+A personal, mobile-first gallery of shared moments. Photos and album stories form a heart around the opening message. Drag to explore, tap a photo to see it up close, or pinch out to see the whole collection. The gallery uses a locally bundled copy of Newsreader. Its license is in `dist/assets/newsreader-OFL.txt`.
 
 ## Open the website
 
@@ -19,17 +19,38 @@ In `dist/albums.json`, each album has a `subtitle` and each photograph has a `ca
 
 The importer changes camera filenames such as `IMG_7608` into “Moment 7608”. Files with generated UUID names use “Memory 01” style captions until you replace them.
 
-## Refresh the images
+## Add a batch of photos
 
-Run `python3 scripts/import_photos.py` to import from `~/Downloads/Nono` again. This requires Pillow. A different source folder can be supplied as the first argument.
+Make a folder for the batch. Inside it, use one folder per album. Match an existing album name to add to it, or choose a new name to create an album. For example:
 
-The import reads each immediate album folder, then its Large, Medium, and Small folders. It tolerates capitalization, trailing spaces, and the existing “Mediulm” spelling. The loose image directly under Nono is excluded because it is not in an album. Original files are never changed. Size-specific WebP previews (640 / 480 / 320 pixels) load ahead of the viewport with at most three decodes at once. Off-screen photos are skipped during painting, and moving browser toolbars do not repack the canvas. Optimized WebP copies have orientation applied and contain no copied EXIF metadata. The existing album subtitles and authored paragraph blocks are preserved during reimport; lead photos and small layout adjustments are preserved when their images are still present, and generated captions are rebuilt.
+```text
+New photos/
+  Food with Nono/
+    Dinner in Leeds.jpg
+  A weekend in Paris/
+    The station.jpg
+    Large/
+      Our favourite view.jpg
+```
+
+From the repository, run:
+
+```sh
+python3 -m pip install Pillow
+python3 scripts/import_photos.py "/path/to/New photos"
+```
+
+You can also put the album folders in `~/Downloads/Nono` and omit the path. For iPhone HEIC/HEIF originals, install `pillow-heif` alongside Pillow. JPEG, PNG and WebP work with Pillow alone.
+
+Photos directly inside an album use the medium size. The optional `Large`, `Medium` and `Small` folders set the display size and create 640, 480 and 320 pixel previews respectively. Full-size views are capped at 1600 pixels. Both versions respect the original orientation and strip embedded metadata.
+
+Imports append to the gallery, so each batch can contain just the new photos. Reusing the same album, subfolder and filename updates that photo in place and keeps hand-written captions, story text, lead photos, ordering and layout settings. Repeating an identical batch skips encoding. Originals stay in your source folder. Review the gallery with `npm start`, then commit `dist/albums.json` and the changes in `dist/assets/` together.
 
 ## Verification
 
-Run `npm run check` and `npm test`.
+Run `npm run check` and `npm test` for the gallery. The interaction tests cover touch and mouse navigation, tap versus drag, pinch anchoring, returning to one finger after a pinch, cancellation, and an expanded collection of 320 photos across 18 albums.
 
-The interaction tests exercise the actual controller with a deterministic clock and DOM test double: all album counts and image files, distant loading, approach growth, long-drag snapping, free movement inside a cluster, global image spacing, unchanged photo positions and persistent visibility, pinch, pointer cancellation, focus changes, reduced motion, removed controls, and reachability of every outer edge. Browser checks cover phone and desktop layouts, actual dragging, keyboard movement, and enlarged photos. Physical iPhone/Android touch behavior has not been tested on a device.
+With Pillow installed, run `python3 tests/test_import_photos.py` to check adding photos and albums, keeping existing content and edited captions, and repeating the same import.
 
 ## Publishing
 

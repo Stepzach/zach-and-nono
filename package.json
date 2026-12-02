@@ -1,8 +1,8 @@
 {
-  "name": "my-nono",
+  "name": "zach-and-nono",
   "version": "1.0.0",
   "private": true,
-  "description": "Je aime toi",
+  "description": "A collection of our best moments - and a space for us to come back to whenever we feel down",
   "scripts": {
     "start": "python3 -m http.server 4173 --bind 127.0.0.1 --directory dist",
     "check": "node --check dist/app.js",
