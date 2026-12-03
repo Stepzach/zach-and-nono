@@ -203,10 +203,33 @@ const extraAlbums = Array.from({length:10}, (_, i) => ({
     caption:'', size:['small','medium','large'][j%3], src:'thumb.webp', full:'full.webp'
   }))
 }));
+const sampleMessages = [0,3,7].map((index,page) => Object.assign(extraAlbums[0].photos[index], {
+  kind:'message', alt:`Message ${page+1}`, full:`page-${page+1}.webp`
+}));
 const extended = await openGallery([...manifest,...extraAlbums]);
 assert(extended.run('cards.every(c=>Number.isFinite(c.worldX)&&Number.isFinite(c.worldY)&&fitsHeart({x:c.worldX,y:c.worldY,w:c.w,h:c.h}))'), 'Expanded collection has out-of-bounds photos');
 assert(extended.run('cards.every((a,i)=>cards.slice(i+1).every(b=>Math.abs(a.worldX-b.worldX)>(a.w+b.w)/2||Math.abs(a.worldY-b.worldY)>(a.h+b.h)/2+15))'), 'Expanded photos overlap');
 assert(extended.run('cards.filter(c=>c.img.src).length < cards.length/2'), 'All images were fetched on first paint');
+// Tap the middle message. Paging follows the album sequence even when cards are
+// placed in a different order by size or ordinary photos appear between pages.
+extended.run('cards.find(c=>c.photo.id==="trip-0-3").button').emit('click',{detail:0});
+const full=extended.get('#full-photo'),prev=extended.get('#previous-message'),next=extended.get('#next-message');
+assert.equal(full.alt,sampleMessages[1].alt);
+next.emit('click');
+assert.equal(full.src,sampleMessages[2].full);
+assert.equal(next.getAttribute('aria-disabled'),'true');
+next.emit('click');
+assert.equal(full.src,sampleMessages[2].full);
+extended.win.emit('keydown',{key:'ArrowLeft'});
+assert.equal(full.src,sampleMessages[1].full);
+prev.emit('click');
+assert.equal(full.src,sampleMessages[0].full);
+assert.equal(prev.getAttribute('aria-disabled'),'true');
+extended.get('#photo-dialog').close();
+extended.run('cards.find(c=>c.photo.id==="trip-0-1").button').emit('click',{detail:0});
+extended.win.emit('keydown',{key:'ArrowRight'});
+assert.equal(extended.get('#photo-dialog').getAttribute('data-kind'),'photo');
+assert.equal(full.src,extraAlbums[0].photos[1].full);
 // The published manifest is the source of truth as the collection grows.
 for (const album of manifest) {
   for (const photo of album.photos) {

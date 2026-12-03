@@ -23,8 +23,8 @@
 <meta name="twitter:image" content="https://stepzach.github.io/zach-and-nono/social-heart.jpg">
 <meta name="twitter:image:alt" content="A heart made of photos and memories.">
 <link rel="preload" href="assets/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=heart-8">
-<script type="module" src="app.js?v=heart-8"></script>
+<link rel="stylesheet" href="style.css?v=heart-9">
+<script type="module" src="app.js?v=heart-9"></script>
 </head>
 <body>
 <main id="canvas" tabindex="0" aria-label="Our memories. Drag or use the arrow keys to explore. Pinch to zoom. Explore in any direction. Press Home to return to the message.">
@@ -35,9 +35,14 @@
     </section>
   </div>
 </main>
-<dialog id="photo-dialog" aria-label="Photo viewer">
-  <button class="close" data-close aria-label="Close photo">×</button>
-  <img id="full-photo" alt=""><p id="full-caption"></p>
+<dialog id="photo-dialog" aria-labelledby="full-caption">
+  <button class="close" data-close aria-label="Close viewer" autofocus>×</button>
+  <div id="photo-scroll"><img id="full-photo" alt=""></div>
+  <div class="viewer-footer">
+    <button class="message-step" id="previous-message" aria-label="Previous message">←</button>
+    <p id="full-caption" aria-live="polite" aria-atomic="true"></p>
+    <button class="message-step" id="next-message" aria-label="Next message">→</button>
+  </div>
 </dialog>
 <p id="status" role="status" class="sr-only"></p>
 <noscript><p class="fallback">Please enable JavaScript to explore our little world.</p></noscript>

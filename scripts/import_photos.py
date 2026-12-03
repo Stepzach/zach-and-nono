@@ -101,9 +101,15 @@ def import_photos(source, site=SITE):
         albums = json.loads(manifest.read_text(encoding='utf-8')) if manifest.exists() else []
         by_name = {album['name']: album for album in albums}
         old_assets = {p[k] for a in albums for p in a['photos'] for k in ('src', 'full')}
-        for directory in sorted(source.iterdir()):
+        # Import named albums first so loose copies can also match this batch.
+        directories = sorted(source.iterdir(), key=lambda path: (path.name == 'New', path.name))
+        for directory in directories:
             if not directory.is_dir() or directory.name.startswith('.'):
                 continue
+            curated_hashes = set()
+            if directory.name == 'New':
+                curated_hashes = {photo['sourceSha256'] for album in albums if album['name'] != 'New'
+                                  for photo in album['photos'] if 'sourceSha256' in photo}
             album = by_name.get(directory.name)
             if album is None:
                 album = {'name': directory.name, 'subtitle': '', 'photos': []}
@@ -112,6 +118,9 @@ def import_photos(source, site=SITE):
                 relative = file.relative_to(source).as_posix()
                 photo = known.get(relative)
                 checksum = source_checksum(file)
+                if checksum in curated_hashes:
+                    skipped += 1
+                    continue
                 if (photo and checksum == photo.get('sourceSha256')
                         and all((site / photo[field]).is_file() for field in ('src', 'full'))):
                     skipped += 1

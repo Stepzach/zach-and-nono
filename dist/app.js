@@ -2,6 +2,9 @@ const canvas = document.querySelector('#canvas');
 const world = document.querySelector('#world');
 const letter = document.querySelector('#letter');
 const photoDialog = document.querySelector('#photo-dialog');
+const photoScroll = document.querySelector('#photo-scroll');
+const previousMessage = document.querySelector('#previous-message');
+const nextMessage = document.querySelector('#next-message');
 const status = document.querySelector('#status');
 const coarsePointer = matchMedia('(pointer: coarse)');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -18,6 +21,7 @@ let width = innerWidth, height = innerHeight, frame = 0, previousTime = 0;
 let vx = 0, vy = 0, flight = null, wheelTimer, manualZoom = 1;
 let suppressClickUntil = 0, lastPointerTime = 0;
 let gestureStart = null, snapPending = false, lastFocus = null;
+let messageReader = null;
 let sceneBounds = {left:0,right:0,top:0,bottom:0};
 const clamp = (v,a,b) => Math.min(b,Math.max(a,v));
 const smooth = t => { t=clamp(t,0,1); return t*t*(3-2*t); };
@@ -334,19 +338,40 @@ function zoomAt(factor,sx=width/2,sy=height/2) {
   camera.x+=(sx-width/2)*(1/old-1/next);camera.y+=(sy-height/2)*(1/old-1/next);
   camera.z=next;desiredZoom=next;requestFrame();
 }
+function showViewerImage(photo,album) {
+  const img=document.querySelector('#full-photo');
+  img.src=photo.full;img.alt=photo.alt||photo.caption||album.name;
+  document.querySelector('#full-caption').textContent=[photo.caption,album.name].filter(Boolean).join(' · ');
+  photoScroll.scrollTop=0;
+}
+function showMessage(index) {
+  const reader=messageReader;
+  if(!reader||!reader.photos[index])return;
+  reader.index=index;
+  previousMessage.setAttribute('aria-disabled',String(index===0));
+  nextMessage.setAttribute('aria-disabled',String(index===reader.photos.length-1));
+  showViewerImage(reader.photos[index],reader.album);
+}
 function openPhoto(photo,album,trigger) {
-  stopMotion();lastFocus=trigger;const img=document.querySelector('#full-photo');
-  img.src=photo.full;img.alt=`${photo.caption} — ${album.name}`;
-  document.querySelector('#full-caption').textContent=`${photo.caption} · ${album.name}`;
+  stopMotion();lastFocus=trigger;
+  const isMessage=photo.kind==='message';
+  photoDialog.setAttribute('data-kind',isMessage?'message':'photo');
+  photoScroll.tabIndex=isMessage?0:-1;
+  if(isMessage) {
+    messageReader={album,photos:album.photos.filter(item=>item.kind==='message')};
+    showMessage(messageReader.photos.indexOf(photo));
+  } else showViewerImage(photo,album);
   photoDialog.showModal();
+  photoScroll.scrollTop=0;
 }
 function makePhoto(photo,album,x,y,w,index) {
   const h=w*clamp(photo.height/photo.width,.65,1.55),el=document.createElement('figure');
   el.className='photo';el.style.cssText=`left:${x}px;top:${y}px;width:${w}px`;
+  if(photo.kind==='message')el.classList.add('message');
   const button=document.createElement('button');button.className='photo-button';button.style.height=`${h}px`;
   button.style.setProperty('--rotation',`${((index*7)%9-4)*.65}deg`);
-  button.setAttribute('aria-label',`Open ${photo.caption} in ${album.name}`);
-  const img=document.createElement('img');img.alt=`${photo.caption} — ${album.name}`;img.draggable=false;img.decoding='async';img.width=photo.width;img.height=photo.height;
+  button.setAttribute('aria-label',`Open ${photo.caption||photo.alt||'photo'} in ${album.name}`);
+  const img=document.createElement('img');img.alt=photo.alt||photo.caption||album.name;img.draggable=false;img.decoding='async';img.width=photo.width;img.height=photo.height;
   button.append(img);const caption=document.createElement('figcaption');caption.textContent=photo.caption;
   el.append(button,caption);album.el.append(el);
   button.addEventListener('click',e=>{
@@ -455,15 +480,23 @@ canvas.addEventListener('wheel',e=>{
   wheelTimer=setTimeout(()=>{wheelTimer=null;snapPending=true;requestFrame();},180);requestFrame();
 },{passive:false});
 window.addEventListener('keydown',e=>{
-  if(photoDialog.open)return;
+  if(photoDialog.open) {
+    if(messageReader&&(e.key==='ArrowLeft'||e.key==='ArrowRight')) {
+      e.preventDefault();
+      showMessage(messageReader.index+(e.key==='ArrowLeft'?-1:1));
+    }
+    return;
+  }
   if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
     e.preventDefault();stopMotion();camera.x+=(e.key==='ArrowRight'?60:e.key==='ArrowLeft'?-60:0)/camera.z;camera.y+=(e.key==='ArrowDown'?60:e.key==='ArrowUp'?-60:0)/camera.z;requestFrame();
   }else if(e.key==='Home'){e.preventDefault();manualZoom=1;goTo(0,0,initialZoom());status.textContent='Back to the opening message.';}
   else if(e.key==='+'||e.key==='=')zoomAt(1.2);else if(e.key==='-')zoomAt(1/1.2);
 });
+previousMessage.addEventListener('click',()=>{if(messageReader)showMessage(messageReader.index-1);});
+nextMessage.addEventListener('click',()=>{if(messageReader)showMessage(messageReader.index+1);});
 photoDialog.querySelector('[data-close]').addEventListener('click',()=>photoDialog.close());
 photoDialog.addEventListener('click',e=>{if(e.target===photoDialog){const r=photoDialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)photoDialog.close();}});
-photoDialog.addEventListener('close',()=>{lastFocus?.focus({preventScroll:true});document.querySelector('#full-photo').removeAttribute('src');});
+photoDialog.addEventListener('close',()=>{messageReader=null;lastFocus?.focus({preventScroll:true});document.querySelector('#full-photo').removeAttribute('src');});
 window.addEventListener('resize',()=>{
   const crossedLayoutBreakpoint=(width<=600)!==(innerWidth<=600);
   width=innerWidth;height=innerHeight;

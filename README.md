@@ -42,6 +42,8 @@ python3 scripts/import_photos.py "/path/to/New photos"
 
 You can also put the album folders in `~/Downloads/Nono` and omit the path. For iPhone HEIC/HEIF originals, install `pillow-heif` alongside Pillow. JPEG, PNG and WebP work with Pillow alone.
 
+If you keep loose originals in a folder called `New`, the importer skips exact copies of photos already filed in named albums. Other photos in that folder go into the New album.
+
 Photos directly inside an album use the medium size. The optional `Large`, `Medium` and `Small` folders set the display size and create 640, 480 and 320 pixel previews respectively. Full-size views are capped at 1600 pixels. Both versions respect the original orientation and strip embedded metadata.
 
 Imports append to the gallery, so each batch can contain just the new photos. Reusing the same album, subfolder and filename updates that photo in place and keeps hand-written captions, story text, lead photos, ordering and layout settings. Repeating an identical batch skips encoding. Originals stay in your source folder. Review the gallery with `npm start`, then commit `dist/albums.json` and the changes in `dist/assets/` together.
