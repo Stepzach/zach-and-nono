@@ -1,3 +1,9 @@
+import { originalMonths } from './months.js';
+
+export const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+export function dateText(p) {
+  return [monthNames[p.month - 1], p.year].filter(Boolean).join(' ');
+}
 const endpoint = 'https://zach-nono-gallery.zachstep05.workers.dev';
 let token = '', base, timer;
 const cached = new Map();
@@ -64,6 +70,7 @@ export function mergeArchive(albums, state, trash = false) {
     group(name).photos.push({
       ...photo, category:name, caption:change?.caption ?? photo.caption ?? '',
       year:Number(change?.year ?? photo.year ?? 2026),
+      month:Number(change?.month ?? photo.month ?? originalMonths[photo.id] ?? 0),
       deletedAt: change?.deletedAt ? new Date(change.deletedAt).toISOString() : null
     });
   };

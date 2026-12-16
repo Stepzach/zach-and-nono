@@ -1,4 +1,6 @@
-import { api, setImage } from './api.js';
+import { api, setImage, monthNames, dateText } from './api.js?v=5';
+import { datesPanel } from './dates.js';
+import { captureDate } from './capture.js';
 import { compressPhoto } from './compress.js';
 
 function element(tag, className = '', text) {
@@ -176,7 +178,11 @@ export function showManager({ albums, photo, onChange, onLock }) {
     year.pattern = '[1-9][0-9]{3}';
     year.maxLength = 4;
     year.value = item.year || new Date().getFullYear();
-    group.append(field('Year', year), field('Category', select));
+    const month = element('select');
+    month.add(new Option('Unknown', '0'));
+    monthNames.forEach((name, i) => month.add(new Option(name, String(i+1))));
+    month.value = String(item.month || 0);
+    group.append(field('Month', month), field('Year', year));
 
     const custom = element('input');
     custom.required = true;
@@ -191,10 +197,10 @@ export function showManager({ albums, photo, onChange, onLock }) {
       update();
       if (!custom.disabled) custom.focus();
     };
-    form.append(group, newField);
+    form.append(field('Category', select), newField, group);
     return () => ({
       category: select.value === 'new' ? custom.value.trim() : names[Number(select.value)],
-      year: Number(year.value)
+      month: Number(month.value), year: Number(year.value)
     });
   }
 
@@ -213,7 +219,14 @@ export function showManager({ albums, photo, onChange, onLock }) {
   const metadata = element('div', 'pm-stack');
   const readUpload = details(metadata);
   const rows = element('div', 'pm-rows');
-  upload.append(picker, pick, message, metadata, rows);
+  const automatic = element('input');
+  automatic.type = 'checkbox';
+  automatic.checked = true;
+  const useCapture = element('label', 'pm-capture');
+  useCapture.append(automatic, element('span', '', 'Use the dates saved by the camera'));
+  const fallback = element('p', 'pm-note', 'Choose a date for the photos without one.');
+  automatic.onchange = () => updateUpload();
+  upload.append(picker, pick, message, useCapture, fallback, metadata, rows);
   const send = button('', () => upload.requestSubmit(), 'pm-primary');
   picker.onchange = () => {
     prepare(Array.from(picker.files));
@@ -233,6 +246,16 @@ export function showManager({ albums, photo, onChange, onLock }) {
   function updateUpload() {
     const ready = [...queue].filter(row => row.data);
     const count = ready.length;
+    const known = ready.filter(row => row.captured).length;
+    useCapture.hidden = !known;
+    const usingDates = automatic.checked && known > 0;
+    fallback.hidden = !usingDates || count === known;
+    const manual = metadata.querySelector('.pm-details');
+    manual.hidden = usingDates && count === known;
+    for (const field of manual.querySelectorAll('input,select')) field.disabled = manual.hidden;
+    for (const row of ready) {
+      row.info.textContent = [usingDates ? (row.captured ? dateText(row.captured) : 'No camera date') : '', row.size].filter(Boolean).join(' · ');
+    }
     send.disabled = preparing || !count;
     send.hidden = !queue.size;
     send.textContent = count <= 1 ? 'Upload photo' : 'Upload ' + count + ' photos';
@@ -272,13 +295,15 @@ export function showManager({ albums, photo, onChange, onLock }) {
       updateUpload();
       try {
         // Encode one at a time. Retain only compressed data and thumbnail previews.
+        row.captured = await captureDate(file).catch(() => null);
         const data = await compressPhoto(file);
         if (closed || !queue.has(row)) continue;
         row.data = data;
         row.url = URL.createObjectURL(data.thumb);
         preview.append(image(row.url));
         const kb = Math.ceil((data.full.size + data.thumb.size) / 1000);
-        info.textContent = data.width + ' × ' + data.height + ' · ' + kb + ' KB';
+        row.info = info;
+        info.textContent = row.size = data.width + ' × ' + data.height + ' · ' + kb + ' KB';
       } catch (error) {
         row.input.hidden = true;
         info.classList.add('pm-error');
@@ -298,7 +323,8 @@ export function showManager({ albums, photo, onChange, onLock }) {
     if (writing || preparing || closed) return;
     const batch = [...queue].filter(row => row.data);
     if (!batch.length) return;
-    const { category, year } = readUpload();
+    const shared = readUpload();
+    const { category } = shared;
     busy(true);
     progress.max = batch.length;
     progress.value = 0;
@@ -315,7 +341,9 @@ export function showManager({ albums, photo, onChange, onLock }) {
         data.append('width', row.data.width);
         data.append('height', row.data.height);
         data.append('caption', row.input.value.trim());
-        data.append('year', year);
+        const date = automatic.checked && row.captured ? row.captured : shared;
+        data.append('year', date.year);
+        data.append('month', date.month);
         data.append('category', category);
         await request('photos', 'POST', data);
         changed = true;
@@ -372,7 +400,7 @@ export function showManager({ albums, photo, onChange, onLock }) {
     const empty = element('p', 'pm-note', 'No photos found.');
     panel.append(search, grid, empty);
     const labels = library.map((p, i) => {
-      const info = [p.caption || p.alt || 'Photo ' + (i + 1), p.category, p.year].join(', ');
+      const info = [p.caption || p.alt || 'Photo ' + (i + 1), p.category, dateText(p)].join(', ');
       const tile = button('', () => edit(p));
       tile.append(image(p.src, info));
       tile.title = info;
@@ -402,7 +430,7 @@ export function showManager({ albums, photo, onChange, onLock }) {
         const text = element('div', 'pm-row-text');
         const days = Math.max(0, Math.ceil(30 - (Date.now() - Date.parse(p.deletedAt)) / 86400000));
         const remaining = days === 1 ? '1 day left' : days + ' days left';
-        text.append(element('strong', '', p.caption || p.category), element('span', 'pm-note', p.year + ' · ' + remaining));
+        text.append(element('strong', '', p.caption || p.category), element('span', 'pm-note', dateText(p) + ' · ' + remaining));
         const restore = button('Restore', () => save('photos/' + encodeURIComponent(p.id) + '/restore', 'POST'), 'pm-link');
         row.append(image(p.src), text, restore);
         panel.append(row);
@@ -412,9 +440,31 @@ export function showManager({ albums, photo, onChange, onLock }) {
     }
   }
 
+  async function saveDates(path, method, data) {
+    if (writing || closed) return;
+    busy(true);
+    announce('Saving dates…');
+    try {
+      const result = await request(path, method, data);
+      changed = true;
+      const { saved } = await result.json();
+      if (saved !== data.ids.length) { finish(); return; }
+      const ids = new Set(data.ids);
+      for (const item of library) {
+        if (ids.has(item.id)) { item.month=data.month; item.year=data.year; }
+      }
+      dates();
+      announce(dateText(data) + ' saved for ' + saved + (saved === 1 ? ' photo.' : ' photos.'));
+    } catch (error) { announce(error.message, true); }
+    finally { busy(false); }
+  }
+  function dates() {
+    datesPanel({library,show,save:saveDates,announce,button,element});
+  }
   const sections = [
     ['upload', 'Upload', () => show('upload', upload, send)],
-    ['edit', 'Edit photos', browse],
+    ['edit', 'Photos', browse],
+    ['dates', 'Dates', dates],
     ['trash', 'Bin', trash]
   ];
   for (const [name, label, action] of sections) {

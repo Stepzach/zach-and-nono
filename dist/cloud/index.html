@@ -8,42 +8,50 @@
   <meta name="description" content="Zach &amp; Nono. A collection of our best moments.">
   <title>Zach &amp; Nono</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="gallery.css?v=4">
+  <link rel="stylesheet" href="gallery.css?v=5">
   <link rel="stylesheet" href="gate.css">
-  <link rel="stylesheet" href="manage.css">
-  <script type="module" src="gallery.js?v=4"></script>
+  <link rel="stylesheet" href="manage.css?v=5">
+  <link rel="stylesheet" href="dates.css">
+  <script type="module" src="gallery.js?v=5"></script>
 </head>
 <body>
   <noscript>Enable JavaScript to open Zach &amp; Nono.</noscript>
   <template id="gallery">
-    <a class="skip" href="#albums">Album view</a>
+    <a class="skip" href="#list">List view</a>
     <main id="cloud" aria-label="Dump view">
       <div id="photos"></div>
       <div class="intro" id="intro" aria-hidden="true">
         <p>A collection of our best moments</p>
         <p>Choose a photo, a year or a category.</p>
       </div>
-      <p hidden id="empty">No photos yet. Open Manage photos to add one.</p>
+      <p hidden id="empty">No photos yet. Choose Edit to add one.</p>
     </main>
-    <header><h1><a href="#" data-home>Zach &amp; Nono</a></h1></header>
+    <div class="view-switch">
+      <select id="view-switch" aria-label="Gallery view">
+        <option value="">Dump view</option>
+        <option value="albums">Album view</option>
+        <option value="list">List view</option>
+      </select>
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
+        <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <header>
+      <h1><a href="#" data-home>Zach &amp; Nono</a></h1>
+      <button id="manage" class="pill">Edit</button>
+    </header>
     <button id="new" class="pill" data-filter="new">View new photos</button>
     <nav id="years" class="rail" aria-label="Years"></nav>
     <nav id="categories" class="rail" aria-label="Categories"></nav>
     <div class="credit">© 2026 Zach &amp; Nono</div>
-    <nav id="links" aria-label="Gallery">
-      <button id="manage" aria-label="Manage photos"><span aria-hidden="true">+</span><span>Manage photos</span></button>
-      <a href="#albums" id="albums-link">Album view</a>
-    </nav>
     <nav id="compact" aria-label="Filters">
       <button data-filter="new">New</button>
       <button data-filter="random">Random</button>
       <button data-menu="years" aria-expanded="false" aria-controls="years">Years</button>
       <button data-menu="categories" aria-expanded="false" aria-controls="categories">Categories</button>
-      <a href="#albums">Album view</a>
     </nav>
     <div id="scrim" hidden></div>
     <section id="page" hidden tabindex="-1" aria-labelledby="page-title">
-      <a href="#" class="pill" id="back" data-home>Dump view</a>
       <div class="pagebody">
         <a id="all-albums" href="#albums" hidden><span aria-hidden="true">←</span> All albums</a>
         <h2 id="page-title">Album view</h2>

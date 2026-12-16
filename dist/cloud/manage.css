@@ -124,7 +124,7 @@
 #photo-manager .pm-rows:empty { display: none }
 #photo-manager .pm-details {
   display: grid;
-  grid-template-columns: minmax(78px, .32fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(85px, .48fr);
   gap: 12px;
 }
 #photo-manager .pm-field {
@@ -252,3 +252,8 @@
   #photo-manager .pm-footer { padding-block: 7px max(7px, env(safe-area-inset-bottom)) }
   #photo-manager .pm-body { padding-block: 12px }
 }
+
+#photo-manager .pm-capture {display:flex;align-items:center;gap:9px;color:#dde4ee;font-size:14px;cursor:pointer}
+#photo-manager .pm-capture input[type=checkbox]{appearance:auto;min-height:18px;width:18px;height:18px;margin:0;accent-color:#fff;padding:0}
+#photo-manager .pm-tabs{justify-content:space-between;gap:6px}
+#photo-manager .pm-tabs button{white-space:nowrap;font-size:14px}

@@ -1,0 +1,96 @@
+#photo-manager .dates-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(142px, .74fr);
+  align-items: center;
+  gap: 16px;
+}
+#photo-manager .dates-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 104px;
+  align-items: center;
+  gap: 10px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-block: -6px;
+  padding-block: 6px;
+  background: #1c1e22;
+  box-shadow: 0 -10px #1c1e22;
+}
+#photo-manager .dates-range {
+  border-radius: 9px;
+  font-size: 14px;
+}
+#photo-manager .dates-range[aria-pressed=true] {
+  background: #d1e5ff18;
+  color: #eef6ff;
+}
+#photo-manager .dates-section h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 15px;
+}
+#photo-manager .dates-section h3 span {
+  color: var(--pm-muted);
+  font-weight: 400;
+  font-size: 14px;
+}
+#photo-manager .dates-section button {
+  position: relative;
+  scroll-margin-block: 68px 6px;
+  user-select: none;
+}
+#photo-manager .dates-section img { pointer-events: none }
+#photo-manager .dates-section button span {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 11px 4px 4px;
+  font: 500 11px/1.25 Arial, sans-serif;
+  text-shadow: 0 1px 3px #000;
+  color: white;
+  background: linear-gradient(transparent, #000b);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+#photo-manager .dates-section button::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border: 1px solid #fffffff2;
+  border-radius: 50%;
+  background: #06131e66;
+  box-shadow: 0 1px 4px #0004;
+  font: bold 14px/18px Arial, sans-serif;
+  color: #15202c;
+}
+#photo-manager .dates-section :is([aria-pressed=true], [data-start])::after {
+  content: '✓';
+  background: #e4edfa;
+  border-color: #e4edfa;
+}
+#photo-manager .dates-section button[data-start]::after { content: '1' }
+#photo-manager .dates-section :is([aria-pressed=true], [data-start])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: 1;
+  box-shadow: inset 0 0 0 3px #e4edfa;
+}
+#photo-manager .dates-section button[aria-pressed=true] img { opacity: .7 }
+@media (max-width: 440px) {
+  #photo-manager .dates-filters { grid-template-columns: minmax(0, 1fr); gap: 8px }
+  #photo-manager .dates-tools { grid-template-columns: minmax(0, 1fr) 65px 91px; gap: 6px }
+  #photo-manager .dates-tools select { padding-left: 8px; padding-right: 25px }
+  #photo-manager .dates-range { font-size: 13px }
+}
+@media (max-height: 455px) {
+  #photo-manager .dates-tools { position: static; box-shadow: none }
+}

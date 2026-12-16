@@ -1,6 +1,6 @@
 import { enter } from './gate.js';
-import { login, lock, readArchive, setImage, releaseMedia } from './api.js';
-import { showManager } from './manage.js';
+import { dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=5';
+import { showManager } from './manage.js?v=5';
 
 const template = document.getElementById('gallery');
 let controller;
@@ -130,8 +130,17 @@ function mount(archive, edited = false) {
   const label = i => shortNames[originalIndex(archive[i])] || title(i);
   const order = () => archive.map((a,i)=>i).sort((a,b)=>label(a).localeCompare(label(b),'en'));
   const photos = archive.flatMap((a,album) => a.photos.map(p=>({...p,album})));
+  // The original photos came in two batches. Their camera numbers give
+  // a partial ordering within each batch where capture times are unavailable.
+  const sequence = p => Number(/IMG_(\d+)/i.exec(p.source || '')?.[1] || 0);
+  const chronological = [...photos].sort((a,b) =>
+    b.year - a.year || b.month - a.month ||
+    (b.createdAt || 0) - (a.createdAt || 0) ||
+    Number(!!b.sourceSha256) - Number(!!a.sourceSha256) ||
+    sequence(b) - sequence(a)
+  );
   const years = [...new Set(photos.map(p=>p.year))].sort();
-  const caption = p => [p.caption,title(p.album),p.year].filter(Boolean).join(', ');
+  const caption = p => [p.caption,title(p.album),dateText(p)].filter(Boolean).join(', ');
   let filter='', selection=photos, randomSet=[], gridFilter='', view='', active=null, enlarged=false, previous=null, anchor=null;
   const cloud=el('photos'), viewer=el('viewer'), page=el('page'), content=el('content');
   const categoryNav=el('categories');
@@ -342,7 +351,7 @@ function mount(archive, edited = false) {
     if(restore&&previous?.isConnected)previous.focus({preventScroll:true});
   }
   function move(step){
-    const list=view==='grid'?gridPhotos():selection;
+    const list=view==='list'?chronological:view==='grid'?gridPhotos():selection;
     if(!list.includes(active)||list.length<2)return;
     openPhoto(list[(list.indexOf(active)+step+list.length)%list.length],null,true);
   }
@@ -398,7 +407,7 @@ function mount(archive, edited = false) {
   }
   el('manage').onclick=()=>manage();
   document.addEventListener('keydown',e=>{
-    if(document.querySelector('dialog[open]'))return;
+    if(document.querySelector('dialog[open]')||e.target===switcher)return;
     if(e.key==='Escape'){
       if(active)closePhoto();
       else if(document.querySelector('.open'))closeMenu();
@@ -442,23 +451,28 @@ function mount(archive, edited = false) {
     if(!archive.length)overview.append(make('p','Add a photo to create your first album.'));
     content.append(overview);
   }
-  function showGrid(){
-    const items=gridPhotos();
+  function showGrid(list=false){
+    const items=list?chronological:gridPhotos();
     const i=slugs.indexOf(gridFilter);
     const heading=el('page-title');
-    heading.textContent=title(i);
-    heading.append(make('span',countPhotos(items.length)));
-    el('all-albums').hidden=false;
+    heading.textContent=list?'List view':title(i);
+    if(!list)heading.append(make('span',countPhotos(items.length)));
+    el('all-albums').hidden=list;
     const grid=make('div',null,'grid');
     for(const p of items){
       const button=make('button'),img=make('img');
       img.alt=p.alt;img.loading='lazy';setImage(img,p.src);
-      button.append(img,make('span',[p.caption,p.year].filter(Boolean).join(' · ')));
+      button.append(img);
+      if(list)button.setAttribute('aria-label',caption(p)+' — '+p.alt);
+      else button.append(make('span',[p.caption,dateText(p)].filter(Boolean).join(' · ')));
       button.onclick=()=>openPhoto(p,button);
       grid.append(button);
     }
+    if(!items.length)grid.append(make('p','Choose Edit to add your first photo.'));
     content.append(grid);
   }
+  const switcher=el('view-switch');
+  switcher.onchange=()=>go(switcher.value);
   let albumScroll=0;
   function refresh(){
     closePhoto(false);closeMenu();
@@ -468,13 +482,16 @@ function mount(archive, edited = false) {
     if(before==='albums')albumScroll=page.scrollTop;
     const child=key.startsWith('albums/')?key.slice(7):'';
     gridFilter=slugs.includes(child)?child:'';
-    view=gridFilter?'grid':(key==='albums'||key==='grid'||child)?'albums':'';
+    view=gridFilter?'grid':(key==='albums'||child)?'albums':(key==='grid'||key==='list')?'list':'';
+    switcher.value=view==='grid'?'albums':view;
+    page.classList.toggle('list-view',view==='list');
+    el('page-title').classList.toggle('sr-only',view==='list');
     document.body.classList.toggle('reading',!!view);
     page.hidden=!view;
     el('cloud').inert=!!view;
     content.replaceChildren();
     if(view){
-      if(gridFilter)showGrid();else showAlbums();
+      if(view==='albums')showAlbums();else showGrid(view==='list');
       page.scrollTop=before==='grid'&&view==='albums'?albumScroll:0;
       page.focus({preventScroll:true});
     }else{
@@ -486,6 +503,7 @@ function mount(archive, edited = false) {
     else location.hash=key;
   }
   window.addEventListener('hashchange',refresh,{signal});
+  window.addEventListener('pageshow',()=>{switcher.value=view==='grid'?'albums':view;},{signal});
   document.addEventListener('click',e=>{
     const b=e.target.closest('[data-filter]');
     if(b){
