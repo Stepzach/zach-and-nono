@@ -8,16 +8,16 @@
   <meta name="description" content="Zach &amp; Nono. A collection of our best moments.">
   <title>Zach &amp; Nono</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="gallery.css?v=3">
+  <link rel="stylesheet" href="gallery.css?v=4">
   <link rel="stylesheet" href="gate.css">
   <link rel="stylesheet" href="manage.css">
-  <script type="module" src="gallery.js?v=3"></script>
+  <script type="module" src="gallery.js?v=4"></script>
 </head>
 <body>
   <noscript>Enable JavaScript to open Zach &amp; Nono.</noscript>
   <template id="gallery">
-    <a class="skip" href="#grid">List view</a>
-    <main id="cloud" aria-label="Photo cloud">
+    <a class="skip" href="#albums">Album view</a>
+    <main id="cloud" aria-label="Dump view">
       <div id="photos"></div>
       <div class="intro" id="intro" aria-hidden="true">
         <p>A collection of our best moments</p>
@@ -31,21 +31,22 @@
     <nav id="categories" class="rail" aria-label="Categories"></nav>
     <div class="credit">© 2026 Zach &amp; Nono</div>
     <nav id="links" aria-label="Gallery">
-      <button id="manage"><span aria-hidden="true">+</span> Manage photos</button>
-      <a href="#grid" id="list">List view</a>
+      <button id="manage" aria-label="Manage photos"><span aria-hidden="true">+</span><span>Manage photos</span></button>
+      <a href="#albums" id="albums-link">Album view</a>
     </nav>
     <nav id="compact" aria-label="Filters">
       <button data-filter="new">New</button>
       <button data-filter="random">Random</button>
       <button data-menu="years" aria-expanded="false" aria-controls="years">Years</button>
       <button data-menu="categories" aria-expanded="false" aria-controls="categories">Categories</button>
-      <a href="#grid">List view</a>
+      <a href="#albums">Album view</a>
     </nav>
     <div id="scrim" hidden></div>
     <section id="page" hidden tabindex="-1" aria-labelledby="page-title">
-      <a href="#" class="pill" id="back" data-home>Back to cloud</a>
+      <a href="#" class="pill" id="back" data-home>Dump view</a>
       <div class="pagebody">
-        <h2 id="page-title">List view</h2>
+        <a id="all-albums" href="#albums" hidden><span aria-hidden="true">←</span> All albums</a>
+        <h2 id="page-title">Album view</h2>
         <div id="content"></div>
       </div>
     </section>

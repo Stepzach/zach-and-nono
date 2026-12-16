@@ -4,7 +4,7 @@ import { showManager } from './manage.js';
 
 const template = document.getElementById('gallery');
 let controller;
-function mount(archive) {
+function mount(archive, edited = false) {
   controller?.abort();
   controller = new AbortController();
   const signal = controller.signal;
@@ -137,7 +137,7 @@ function mount(archive) {
   const categoryNav=el('categories');
   function stopIntro(){el('intro').hidden=true;}
   el('empty').hidden=!!photos.length;
-  if(reduce.matches || !photos.length)stopIntro();
+  if(edited || reduce.matches || !photos.length)stopIntro();
   if(location.hash) stopIntro();
   document.addEventListener('pointerdown',stopIntro,{once:true,signal});
   document.addEventListener('keydown',stopIntro,{once:true,signal});
@@ -284,7 +284,7 @@ function mount(archive) {
     else if(value) selection=photos.filter(p=>String(p.year)===value);
     else selection=photos;
     markFilter();layout();
-    el('status').textContent=selection.length+' '+'photos';
+    el('status').textContent=countPhotos(selection.length);
     el('new').setAttribute('aria-label',filter==='new'?'Show all photos':'View new photos');
   }
   function positionPhoto(){
@@ -388,7 +388,7 @@ function mount(archive) {
       try {
         const updated = await readArchive();
         releaseMedia();
-        mount(updated);
+        mount(updated, true);
         if (view) el('page').scrollTop = scroll;
       } catch {
         alert('Changes saved. Please reopen the gallery to see them.');
@@ -402,7 +402,7 @@ function mount(archive) {
     if(e.key==='Escape'){
       if(active)closePhoto();
       else if(document.querySelector('.open'))closeMenu();
-      else go('');
+      else go(view==='grid'?'albums':'');
       return;
     }
     if(!active)return;
@@ -414,41 +414,70 @@ function mount(archive) {
     }
   },{signal});
 
-  function gridPhotos(){return photos.filter(p=>!gridFilter||slugs[p.album]===gridFilter)}
-  function showGrid(){
-    const bar=make('div',null,'gridbar');
-    const grid=make('div',null,'grid');
-    for(const i of [-1,...order()]){
-      const k=i===-1?'':slugs[i];
-      const b=make('button',i===-1?'All photos':label(i));
-      b.setAttribute('aria-pressed',String(gridFilter===k));
-      b.onclick=()=>{gridFilter=k;paint();b.focus()};
-      bar.append(b);
-    }
-    function paint(){
-      for(const [j,k] of ['',...order().map(i=>slugs[i])].entries())bar.children[j].setAttribute('aria-pressed',String(k===gridFilter));
-      grid.replaceChildren();
-      for(const p of gridPhotos()){
-        const b=make('button'),img=make('img');
-        img.alt=p.alt;img.loading='lazy';setImage(img,p.src);
-        b.append(img,make('span',caption(p)));b.onclick=()=>openPhoto(p,b);
-        grid.append(b);
+  function gridPhotos(){return photos.filter(p=>slugs[p.album]===gridFilter)}
+  function countPhotos(n){return n + (n===1?' photo':' photos')}
+  function showAlbums(){
+    el('page-title').textContent='Album view';
+    el('all-albums').hidden=true;
+    const overview=make('div',null,'albums');
+    for(const i of order()){
+      const items=archive[i].photos;
+      const link=make('a',null,'album');
+      link.href='#albums/'+slugs[i];
+      const stack=make('div',null,'stack');
+      stack.setAttribute('aria-hidden','true');
+      const covers=[items[0]];
+      if(items.length>1)covers.push(items[items.length-1]);
+      if(items.length>2)covers.push(items[Math.floor(items.length/2)]);
+      for(const p of covers){
+        const cover=make('img');
+        cover.alt='';cover.decoding='async';setImage(cover,p.src);
+        stack.append(cover);
       }
+      const info=make('div',null,'album-info');
+      info.append(make('strong',title(i)),make('span',countPhotos(items.length)));
+      link.append(stack,info);
+      overview.append(link);
     }
-    paint();content.append(bar,grid);
+    if(!archive.length)overview.append(make('p','Add a photo to create your first album.'));
+    content.append(overview);
   }
+  function showGrid(){
+    const items=gridPhotos();
+    const i=slugs.indexOf(gridFilter);
+    const heading=el('page-title');
+    heading.textContent=title(i);
+    heading.append(make('span',countPhotos(items.length)));
+    el('all-albums').hidden=false;
+    const grid=make('div',null,'grid');
+    for(const p of items){
+      const button=make('button'),img=make('img');
+      img.alt=p.alt;img.loading='lazy';setImage(img,p.src);
+      button.append(img,make('span',[p.caption,p.year].filter(Boolean).join(' · ')));
+      button.onclick=()=>openPhoto(p,button);
+      grid.append(button);
+    }
+    content.append(grid);
+  }
+  let albumScroll=0;
   function refresh(){
     closePhoto(false);closeMenu();
-    let key=location.hash.slice(1);
+    const key=location.hash.slice(1);
     if(key)stopIntro();
-    view=key==='grid'?'grid':'';
+    const before=view;
+    if(before==='albums')albumScroll=page.scrollTop;
+    const child=key.startsWith('albums/')?key.slice(7):'';
+    gridFilter=slugs.includes(child)?child:'';
+    view=gridFilter?'grid':(key==='albums'||key==='grid'||child)?'albums':'';
     document.body.classList.toggle('reading',!!view);
     page.hidden=!view;
     el('cloud').inert=!!view;
+    content.replaceChildren();
     if(view){
-      gridFilter='';content.replaceChildren();showGrid();page.scrollTop=0;page.focus({preventScroll:true});
+      if(gridFilter)showGrid();else showAlbums();
+      page.scrollTop=before==='grid'&&view==='albums'?albumScroll:0;
+      page.focus({preventScroll:true});
     }else{
-      content.replaceChildren();
       choose(['new','random',...slugs,...years.map(String)].includes(key)?key:'');
     }
   }
