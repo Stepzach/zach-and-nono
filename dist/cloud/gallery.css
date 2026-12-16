@@ -16,7 +16,7 @@ a,button{font:inherit;color:inherit;text-decoration:none;letter-spacing:inherit;
 .photo.front{z-index:calc(var(--z) + 600)}
 .photo .drift{position:absolute;inset:0;display:block;width:100%;height:100%;border-radius:inherit;animation:float var(--dur) ease-in-out var(--delay) infinite alternate;pointer-events:auto}
 .photo img{display:block;width:100%;height:100%;border-radius:inherit;object-fit:contain;transition:transform .4s var(--ease),box-shadow .35s;pointer-events:none}
-.photo:focus-visible{z-index:1200}
+.photo:focus-visible,.photo.front:focus-visible{z-index:1200}
 .photo:focus-visible img{transform:scale(1.14);box-shadow:0 7px 35px #0007}
 @media (hover:hover){
   .photo:hover{z-index:400}

@@ -190,6 +190,7 @@
   const cloud=el('photos'), viewer=el('viewer'), page=el('page'), content=el('content');
   const nav=el('links'), categoryNav=el('categories');
   function stopIntro(){el('intro').hidden=true;}
+  if(reduce.matches)stopIntro();
   if(location.hash) stopIntro();
   document.addEventListener('pointerdown',stopIntro,{once:true});
   document.addEventListener('keydown',stopIntro,{once:true});
@@ -237,8 +238,8 @@
     const fieldH=phone?H*.79:tablet?H*.73:Math.min(H*.765,W*.54,large?H*.73:820);
     const height=Math.max(125,fieldH);
     const width=Math.max(180,fieldW);
-    const isYear=years.some(y=>filter===String(y));
-    const filtered=Boolean(filter)&&!isYear;
+    const isYear=years.some(y=>filter===String(y)) && selection.length===photos.length;
+    const filtered=Boolean(filter)&&!isYear&&selection.length>0;
     cloud.classList.toggle('filtered',filtered);
     const spotlight = filtered ? arrangeSelection(width,height,selection,base,phone) : null;
     for(const f of fields){
@@ -319,9 +320,9 @@
   function choose(value){
     filter=value;
     if(value==='random'){
-      const pool=photos.filter(p=>!randomSet.includes(p));
+      const pool=photos.length>=10 ? photos.filter(p=>!randomSet.includes(p)) : [...photos];
       randomSet=[];
-      while(randomSet.length<5)randomSet.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+      while(randomSet.length<5 && pool.length)randomSet.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
       selection=randomSet;
     }else if(value==='new') selection=photos.filter(p=>p.recent);
     else if(slugs.includes(value)) selection=photos.filter(p=>slugs[p.album]===value);
@@ -329,12 +330,13 @@
     else selection=photos;
     markFilter();layout();
     el('status').textContent=selection.length+' '+t('count');
+    el('new').setAttribute('aria-label',filter==='new'?t('reset'):t('new'));
   }
   function positionPhoto(){
     if(!active)return;
     const W=innerWidth,H=innerHeight;
     const ratio=active.width/active.height;
-    const small=compact.matches||view;
+    const small=compact.matches||!!view;
     const pad=small?18:Math.max(85,W*.13);
     const heightCap=Math.min(H-144,H*(enlarged?.78:small?.65:.47));
     const widthCap=Math.min(W-2*pad,W*(enlarged?.93:small?.78:.44));
@@ -386,11 +388,12 @@
   }
   function move(step){
     const list=view==='grid'?gridPhotos():selection;
-    if(!list.includes(active))return;
+    if(!list.includes(active)||list.length<2)return;
     openPhoto(list[(list.indexOf(active)+step+list.length)%list.length],null,true);
   }
   let swipe=null,justSwiped=false;
   viewer.addEventListener('pointerdown',e=>{swipe=[e.clientX,e.clientY];justSwiped=false;});
+  viewer.addEventListener('pointercancel',()=>{swipe=null;justSwiped=false});
   viewer.addEventListener('pointerup',e=>{
     if(!swipe)return;
     const x=e.clientX-swipe[0],y=e.clientY-swipe[1];swipe=null;
@@ -417,6 +420,8 @@
     btn.setAttribute('aria-expanded','true');
     el('scrim').hidden=key==='links';
   }
+  // Keep open filters and photo controls in sync with browser navigation.
+  window.addEventListener('pageshow',event=>{if(event.persisted){closeMenu();layout();positionPhoto()}});
   el('menu').onclick=()=>toggleMenu('links',el('menu'));
   all('[data-menu]').forEach(b=>b.onclick=()=>toggleMenu(b.dataset.menu,b));
   el('scrim').onclick=closeMenu;
@@ -436,7 +441,7 @@
     try{
       await navigator.clipboard.writeText(location.href);
       el('copy').textContent=t('copied');
-      setTimeout(closeMenu,1400);
+      setTimeout(()=>{ if(!el('sharebox').hidden)closeMenu() },1400);
     }catch{window.prompt(t('copy'),location.href)}
   };
   document.addEventListener('pointerdown',e=>{
