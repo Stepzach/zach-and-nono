@@ -54,6 +54,7 @@ export function showManager({ albums, mode='edit', onChange }) {
   let closed = false;
   let screen;
   let openPicker;
+  let pickerNumber = 0;
 
   const dlg = element('dialog');
   dlg.id = 'photo-manager';
@@ -208,7 +209,7 @@ export function showManager({ albums, mode='edit', onChange }) {
     const tags = element('div', 'pm-tags');
     const trigger = button('', () => menu.hidden ? open() : hide(), 'pm-cat-toggle');
     const menu = element('div', 'flyout pm-cat-menu');
-    menu.id = 'pm-category-options';
+    menu.id = 'pm-category-options-' + ++pickerNumber;
     menu.hidden = true;
     menu.setAttribute('role', 'group');
     menu.setAttribute('aria-label', 'Select up to three categories');
@@ -267,11 +268,12 @@ export function showManager({ albums, mode='edit', onChange }) {
         return false;
       }
       const key = keyFor(text);
-      const name = [...options.keys()].find(n => keyFor(n) === key) || text;
+      const name = names.find(n => keyFor(n) === key) || text;
       if (selected.size >= 3 && !selected.has(name)) {
         announce('Remove a category before adding another.', true);
         return false;
       }
+      if (!names.includes(name)) names.push(name);
       if (!options.has(name)) addOption(name);
       selected.add(name);
       custom.value = '';
@@ -309,6 +311,12 @@ export function showManager({ albums, mode='edit', onChange }) {
     }
     function open() {
       if (!creator.hidden && !addCustom()) return;
+      // Offer newly created categories on the other photos without selecting them.
+      const added = names.filter(name => !options.has(name));
+      if (added.length) {
+        added.forEach(addOption);
+        render();
+      }
       menu.hidden = false;
       trigger.setAttribute('aria-expanded','true');
       openPicker = {root, hide};
@@ -380,18 +388,14 @@ export function showManager({ albums, mode='edit', onChange }) {
   const pickLabel = element('strong');
   const hint = element('span', '', 'Or drop them here');
   pick.append(pickLabel, hint);
-  const message = element('p', 'pm-note', 'We’ll save smaller copies and keep your originals on your device.');
-  const metadata = element('div', 'pm-stack');
-  const readUpload = details(metadata);
   const rows = element('div', 'pm-rows');
   const automatic = element('input');
   automatic.type = 'checkbox';
   automatic.checked = true;
   const useCapture = element('label', 'pm-capture');
   useCapture.append(automatic, element('span', '', 'Use the dates saved by the camera'));
-  const fallback = element('p', 'pm-note', 'Choose a date for the photos without one.');
-  automatic.onchange = () => updateUpload();
-  upload.append(picker, pick, message, useCapture, fallback, metadata, rows);
+  automatic.onchange = updateUpload;
+  upload.append(picker, pick, useCapture, rows);
   const send = button('', () => upload.requestSubmit(), 'pm-primary');
   picker.onchange = () => {
     prepare(Array.from(picker.files));
@@ -411,14 +415,12 @@ export function showManager({ albums, mode='edit', onChange }) {
   function updateUpload() {
     const ready = [...queue].filter(row => row.data);
     const count = ready.length;
-    const known = ready.filter(row => row.captured).length;
-    useCapture.hidden = !known;
-    const usingDates = automatic.checked && known > 0;
-    fallback.hidden = !usingDates || count === known;
-    const manual = metadata.querySelector('.pm-details');
-    manual.hidden = usingDates && count === known;
-    for (const field of manual.querySelectorAll('input,select')) field.disabled = manual.hidden;
+    useCapture.hidden = !ready.some(row => row.captured);
+    const usingDates = automatic.checked && !useCapture.hidden;
     for (const row of ready) {
+      const useCamera = usingDates && !!row.captured;
+      row.manual.hidden = useCamera;
+      for (const field of row.manual.querySelectorAll('input,select')) field.disabled = useCamera;
       row.info.textContent = [usingDates ? (row.captured ? dateText(row.captured) : 'No camera date') : '', row.size].filter(Boolean).join(' · ');
     }
     send.disabled = preparing || !count;
@@ -429,7 +431,6 @@ export function showManager({ albums, mode='edit', onChange }) {
     pickLabel.textContent = preparing ? 'Preparing ' + preparationCount :
       queue.size ? '+ Add more photos' : 'Choose photos';
     hint.hidden = !!queue.size;
-    metadata.hidden = !queue.size;
   }
 
   function remove(row) {
@@ -446,7 +447,10 @@ export function showManager({ albums, mode='edit', onChange }) {
     for (const [index, file] of files.entries()) {
       if (closed) break;
       preparationCount = (index + 1) + ' / ' + files.length;
-      const row = { node: element('div', 'pm-row'), input: caption() };
+      const row = { node: element('div', 'pm-stack pm-upload-item'), input: caption() };
+      row.node.setAttribute('role', 'group');
+      row.node.setAttribute('aria-label', file.name);
+      const summary = element('div', 'pm-row');
       const preview = element('div', 'pm-preview');
       const text = element('div', 'pm-row-text');
       const info = element('span', 'pm-note', file.name);
@@ -454,7 +458,8 @@ export function showManager({ albums, mode='edit', onChange }) {
       const discard = button('×', () => remove(row), 'pm-cross');
       discard.setAttribute('aria-label', 'Remove ' + file.name);
       text.append(row.input, info);
-      row.node.append(preview, text, discard);
+      summary.append(preview, text, discard);
+      row.node.append(summary);
       queue.add(row);
       rows.append(row.node);
       updateUpload();
@@ -463,12 +468,14 @@ export function showManager({ albums, mode='edit', onChange }) {
         row.captured = await captureDate(file).catch(() => null);
         const data = await compressPhoto(file);
         if (closed || !queue.has(row)) continue;
-        row.data = data;
         row.url = URL.createObjectURL(data.thumb);
         preview.append(image(row.url));
         const kb = Math.ceil((data.full.size + data.thumb.size) / 1000);
         row.info = info;
         info.textContent = row.size = data.width + ' × ' + data.height + ' · ' + kb + ' KB';
+        row.read = details(row.node, row.captured || {});
+        row.manual = row.node.querySelector('.pm-details');
+        row.data = data;
       } catch (error) {
         row.input.hidden = true;
         info.classList.add('pm-error');
@@ -486,17 +493,22 @@ export function showManager({ albums, mode='edit', onChange }) {
   upload.onsubmit = async event => {
     event.preventDefault();
     if (writing || preparing || closed) return;
-    const batch = [...queue].filter(row => row.data);
+    // Validate every photo before sending the first, including those below the fold.
+    const batch = [];
+    for (const row of queue) {
+      if (!row.data) continue;
+      const metadata = row.read();
+      if (!metadata) return;
+      const date = automatic.checked && row.captured ? row.captured : metadata;
+      batch.push({ row, date, categories: metadata.categories, note: row.input.value.trim() });
+    }
     if (!batch.length) return;
-    const shared = readUpload();
-    if (!shared) return;
-    const { category } = shared;
     busy(true);
     progress.max = batch.length;
     progress.value = 0;
     progress.hidden = false;
     try {
-      for (const [index, row] of batch.entries()) {
+      for (const [index, { row, date, categories, note }] of batch.entries()) {
         if (closed) return;
         announce('Uploading ' + (index + 1) + ' / ' + batch.length);
         const data = new FormData();
@@ -506,12 +518,11 @@ export function showManager({ albums, mode='edit', onChange }) {
         }
         data.append('width', row.data.width);
         data.append('height', row.data.height);
-        data.append('caption', row.input.value.trim());
-        const date = automatic.checked && row.captured ? row.captured : shared;
+        data.append('caption', note);
         data.append('year', date.year);
         data.append('month', date.month);
-        data.append('category', category);
-        data.append('categories', JSON.stringify(shared.categories));
+        data.append('category', categories[0]);
+        data.append('categories', JSON.stringify(categories));
         await request('photos', 'POST', data);
         changed = true;
         progress.value = index + 1;

@@ -172,12 +172,14 @@
 #photo-manager select option { background: #23282e; color: #f1f5fb }
 #photo-manager input::placeholder,
 #photo-manager select:invalid { color: #afb8c5; opacity: 1 }
-#photo-manager .pm-row {
-  padding: 12px 0;
+#photo-manager .pm-upload-item {
+  gap: 12px;
+  padding: 18px 0;
   border-top: 1px solid var(--pm-line);
   overflow-wrap: anywhere;
 }
-#photo-manager .pm-row:last-child { padding-bottom: 0 }
+#photo-manager .pm-upload-item:last-child { padding-bottom: 0 }
+#photo-manager .pm-upload-item .pm-note { font-size: 13px }
 #photo-manager .pm-preview,
 #photo-manager .pm-row img {
   height: 70px;

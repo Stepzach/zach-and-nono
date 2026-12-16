@@ -2,7 +2,7 @@ import { categoryNames, albumCovers } from './categories.js?v=14';
 import { originalPosition } from './months.js?v=6';
 import { enter } from './gate.js?v=11';
 import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=14';
-import { showManager } from './manage.js?v=14';
+import { showManager } from './manage.js?v=15';
 
 // Only keyboard navigation needs a focus ring. A tap can also move focus in a dialog.
 document.addEventListener('pointerdown',event=>{
@@ -159,8 +159,7 @@ function mount(archive, edited = false, query = '') {
   document.addEventListener('wheel',stopIntro,{once:true,signal});
   el('intro').addEventListener('animationend',stopIntro);
 
-  // A fixed starting composition keeps the couple and the different albums in view.
-  // Each portrait drifts independently, with the rest of the archive layered behind it.
+  // Keep the existing scattered destinations for filtered photos.
   const anchors=[
     [0,.078,.115],[3,.316,.153],[43,.50,.103],[84,.756,.136],[2,.916,.112],
     [15,.165,.295],[60,.39,.31],[70,.616,.244],[28,.824,.316],
@@ -189,6 +188,59 @@ function mount(archive, edited = false, query = '') {
     return {p,i,node,point:chosen.get(initial.indexOf(p.id)),x:frac(.31+i*.754877666),y:frac(.55+i*.569840296),dx:rand()*2-1,dy:rand()*2-1,depth:Math.round(rand()*95)};
   });
   fields.sort((a,b)=>(b.point?1:0)-(a.point?1:0)).forEach(f=>cloud.append(f.node));
+  // Build the silhouette once per collection. A resize only scales the same points.
+  function heartPoints(count){
+    if(count<3)return Array.from({length:count},(_,i)=>({x:.5+(i-(count-1)/2)*.28,y:.5}));
+    const random=rng(34);
+    // Trace the left half from tip to cleft, then reflect it for the other side.
+    const half=[
+      [.5,1],[.426,.898],[.349,.819],[.274,.753],[.199,.688],[.13,.622],
+      [.073,.545],[.029,.453],[.004,.354],[0,.251],[.026,.153],[.084,.071],
+      [.17,.017],[.267,0],[.365,.035],[.442,.132],[.5,.275]
+    ];
+    const steps=Math.min(Math.floor(count/2),Math.round(1.75*Math.sqrt(count)));
+    const points=[];
+    for(let i=0;i<=steps;i++){
+      const t=i*(half.length-1)/steps, j=Math.min(Math.floor(t),half.length-2);
+      const [x,y]=half[j], [u,v]=half[j+1];
+      const a=x+(u-x)*(t-j), b=y+(v-y)*(t-j);
+      if(i===0||i===steps)points.push({x:a,y:b});
+      else for(const side of [-1,1]){
+        points.push({x:.5+side*(.5-a)+(random()-.5)*.026,y:b+(random()-.5)*.03});
+      }
+    }
+    // Fill the gaps with a loose scatter. Give portraits extra vertical space.
+    function inside(x,y){
+      x=Math.min(x,1-x);
+      let hit=false;
+      for(let i=1;i<half.length;i++){
+        const [a,b]=half[i-1], [u,v]=half[i];
+        if((b>y)!==(v>y) && x>a+(y-b)*(u-a)/(v-b))hit=!hit;
+      }
+      return hit;
+    }
+    while(points.length<count){
+      let best=-1, next;
+      for(let i=0;i<42;i++){
+        let x,y;
+        do{x=random();y=random()}while(!inside(x,y));
+        let gap=Infinity;
+        for(const p of points){
+          gap=Math.min(gap,(p.x-x)**2+.53*(p.y-y)**2);
+          if(gap<=best)break;
+        }
+        if(gap>best){best=gap;next={x,y}}
+      }
+      points.push(next);
+    }
+    // Mix the featured portraits through the centre and the outline.
+    for(let i=points.length-1;i>0;i--){
+      const j=Math.floor(random()*(i+1));
+      [points[i],points[j]]=[points[j],points[i]];
+    }
+    return points;
+  }
+  const heart=heartPoints(fields.length);
   const stage=el('cloud'), header=document.querySelector('header'), toolbar=el('compact');
   const shapeWidth=ratio=>ratio>1.05 ? 1.11 : ratio<.57 ? .85 : 1;
   // Estimate how much area this set of photos covers at a base width of one pixel.
@@ -220,6 +272,9 @@ function mount(archive, edited = false, query = '') {
     }
     const isYear=years.some(y=>filter===String(y)) && selection.length===photos.length;
     const filtered=Boolean(filter)&&!isYear;
+    // Keep a readable outline on both tall phones and wide monitors.
+    const heartW=Math.min(width,height*1.2),heartH=Math.min(height,width*1.1);
+    const heartSize=Math.sqrt((phone?.78:.71)*heartW*heartH/(area||1));
     cloud.classList.toggle('filtered',filtered);
     cloud.style.visibility=selection.length?'':'hidden';
     const spotlight = filtered && selection.length ? arrangeSelection(width,height,selection,base,phone) : null;
@@ -229,35 +284,45 @@ function mount(archive, edited = false, query = '') {
       const size=small ? Math.min(base,Math.max(44,fit*(point ? 1.1 : .94))) : base;
       const iw=size*shapeWidth(ratio);
       const ih=iw/ratio;
-      let x=point?point.x:.024+f.x*.952;
-      let y=point?point.y:.038+f.y*.924;
-      let z=point?135+point.rank:depth, scale=1;
-      if(isYear){
-        x=.02+.96*frac(f.x+.22);
-        y=.02+.96*frac(f.y+.61);
-        z=(i*59)%photos.length+1;
-        scale=1.06;
-      }
-      let px=cx+(x-.5)*(width-iw*.68), py=cy+(y-.5)*(height-ih*.68);
-      if(!phone&&!isYear&&point){
-        px=cx+(x-.5)*(width-iw*.27);
-        py=cy+(y-.5)*(height-ih*.32);
-      }
-      if(small){
-        // Leave room for the drift at the top and bottom of the composition.
-        const limit=Math.max(0,(height-ih*scale)/2-(phone?10:16));
-        py=clamp(py,cy-limit,cy+limit);
-      }
+      let px,py,scale=1,z=point?135+point.rank:depth;
       const slot=spotlight?.get(p);
-      if(slot){px=cx+slot.x;py=cy+slot.y;scale=slot.w/iw}
+      if(!filter){
+        // Scale the same photo buttons so a filter animates directly out of the heart.
+        const {x,y}=heart[i];
+        const target=heartSize*shapeWidth(ratio)*(point?1.14:.83+depth*.0017);
+        scale=Math.min(target,heartW*.14,heartH*.185*ratio)/iw;
+        const margin=iw*scale*.61+2;
+        px=clamp(cx+(x-.5)*heartW*.87,margin,W-margin);
+        py=cy+(y-.5)*heartH*.82;
+      }else if(slot){
+        px=cx+slot.x;
+        py=cy+slot.y;
+        scale=slot.w/iw;
+      }else{
+        let x=point?point.x:.024+f.x*.952;
+        let y=point?point.y:.038+f.y*.924;
+        if(isYear){
+          x=.02+.96*frac(f.x+.22);
+          y=.02+.96*frac(f.y+.61);
+          z=(i*59)%photos.length+1;
+          scale=1.06;
+        }
+        const featured=!phone&&!isYear&&point;
+        px=cx+(x-.5)*(width-iw*(featured?.27:.68));
+        py=cy+(y-.5)*(height-ih*(featured?.32:.68));
+        if(small){
+          const limit=Math.max(0,(height-ih*scale)/2-(phone?10:16));
+          py=clamp(py,cy-limit,cy+limit);
+        }
+      }
       const canOpen=!filtered||!!slot;
       node.classList.toggle('front',!!slot);
       node.inert=!canOpen;
       node.setAttribute('aria-hidden',String(!canOpen));
       node.tabIndex=canOpen?0:-1;
       node.style.setProperty('--w',iw+'px');
-      node.style.setProperty('--dx',dx*(slot?7:phone?10:21)+'px');
-      node.style.setProperty('--dy',dy*(slot?8:phone?16:23)+'px');
+      node.style.setProperty('--dx',dx*(!filter?iw*.105:slot?7:phone?10:21)+'px');
+      node.style.setProperty('--dy',dy*(!filter?iw*.125:slot?8:phone?16:23)+'px');
       node.style.setProperty('--x',px+'px');
       node.style.setProperty('--y',py+'px');
       node.style.setProperty('--z',String(z));
@@ -612,7 +677,7 @@ function mount(archive, edited = false, query = '') {
   const options=all('#views [data-view]');
   function syncViews(){
     switcher.value=view==='grid'?'albums':view;
-    el('view-label').textContent=({albums:'Album view',list:'List view'})[switcher.value]||'Dump view';
+    el('view-label').textContent=({albums:'Album view',list:'List view'})[switcher.value]||'Heart view';
     for(const b of options)b.setAttribute('aria-current',String(b.dataset.view===switcher.value));
   }
   function closeViews(){
@@ -645,14 +710,12 @@ function mount(archive, edited = false, query = '') {
   },{signal});
   // The desktop rail and compact calendar share the same month keys and filters.
   const railPrev=el('rail-prev'), railNext=el('rail-next');
-  const availableYears=[...new Set([...years,new Date().getFullYear()])].sort((a,b)=>a-b);
   let railYear;
   function renderMonths(){
     railYear=calendarYear;
     el('rail-year').textContent=String(railYear);
-    railPrev.hidden=railNext.hidden=availableYears.length<2;
-    railPrev.disabled=railYear<=availableYears[0];
-    railNext.disabled=railYear>=availableYears[availableYears.length-1];
+    railPrev.disabled=railYear<=1000;
+    railNext.disabled=railYear>=9999;
     const rows=monthNames.map((name,i)=>{
       const key=monthKey(railYear,i+1);
       const row=filterPair(key,name,'date');
@@ -666,9 +729,7 @@ function mount(archive, edited = false, query = '') {
     el('month-list').replaceChildren(...rows);
   }
   function moveRailYear(step){
-    const next=availableYears[availableYears.indexOf(railYear)+step];
-    if(next===undefined)return;
-    calendarYear=next;
+    calendarYear=clamp(railYear+step,1000,9999);
     renderMonths();
     renderCalendar();
     if(dateFilter)go(albumFilter);

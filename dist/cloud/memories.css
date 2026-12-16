@@ -85,7 +85,6 @@ header h1{grid-area:title;color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 va
 .rail{font:400 clamp(16px,1.32vw,20px)/1.2 var(--title-font);color:var(--muted)}
 .rail button:is(:hover,:focus-visible,[aria-pressed=true]){color:var(--ink);transform:none}
 .rail [aria-pressed=true]{font-weight:500}
-.rail [data-filter=random]{color:var(--ink);font-weight:500;font-style:italic}
 .filter-pair{display:flex;align-items:center;min-width:0}
 .filter-pair>button:first-child{min-width:0}
 .filter-pair .clear,.rail .clear{display:grid;place-items:center;color:var(--ink);width:26px;height:28px;flex:none;font:300 21px/1 var(--label);padding:0}
@@ -95,14 +94,23 @@ header h1{grid-area:title;color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 va
  #categories [data-filter]{text-align:right;padding-inline:0}
  #categories .filter-pair [data-filter]{grid-area:1/2;font-weight:400}
  #categories .clear{grid-area:1/1;height:100%}
+ #categories [data-filter=random],#month-rail .year-switch{
+   flex:none;display:flex;align-items:center;height:35px;border-radius:12px;
+   font:400 15px/1 var(--title-font);color:var(--ink);background:var(--quiet)
+ }
+ #categories [data-filter=random]{align-self:flex-end;margin-bottom:7px;padding:3px 14px 0;transition:background .2s}
+ #categories [data-filter=random]:is(:hover,:focus-visible,[aria-pressed=true]),#month-rail .year-arrow:enabled:is(:hover,:focus-visible){background:var(--hover)}
 }
 /* Give both rails the same rhythm, including on short laptop screens. */
 #month-rail{left:var(--edge);min-width:6.8em;overflow:visible}
 #month-rail .filter-pair{height:min(calc(1.2em + var(--space)),calc((100dvh - 162px)/14))}
+#month-rail>.filter-pair{height:35px;margin-bottom:7px}
 #month-rail .filter-pair button{height:100%;padding-block:0;white-space:nowrap}
 #month-list button:disabled{color:var(--muted);opacity:.45;cursor:default}
-#rail-year{color:var(--ink);font-style:italic;font-weight:500}
-#month-rail .year-arrow{padding:0;width:30px;font-size:23px;text-align:center}
+#rail-year{min-width:4.5ch;font-variant-numeric:tabular-nums;text-align:center;padding-top:3px}
+#month-rail .year-arrow{display:grid;place-items:center;padding:0;width:31px;border-radius:12px;color:inherit;transition:background .2s}
+#month-rail .year-arrow::before{content:"";width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+#month-rail #rail-prev::before{transform:rotate(-135deg)}
 #month-rail .year-arrow:disabled{color:var(--muted);opacity:.45;cursor:default}
 #months{display:none}
 #months.open{display:block;position:fixed;left:var(--edge);top:50%;transform:translateY(-50%);width:min(300px,90vw);max-height:84dvh;overflow:auto;z-index:32;padding:12px}
