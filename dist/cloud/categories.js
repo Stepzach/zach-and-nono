@@ -1,7 +1,7 @@
 // Canonical album names. Stable image IDs keep these choices independent of display order.
 export const categoryNames = [
-  'Exploring London with Nono', 'Food with Nono', 'Goofy Nono', 'Together',
-  'My Beautiful Nono', 'Outfits', 'Exploring Paris', 'Holidays'
+  'London', 'Food with Nono', 'Goofy Nono', 'Together',
+  'My Beautiful Nono', 'Outfits', 'Paris', 'Holidays'
 ];
 const [london, food, goofy, together, beautiful, outfits, paris, holidays] = categoryNames;
 // Keep each stack distinct even when photos are shared between albums.
@@ -17,11 +17,15 @@ export const albumCovers = new Map([
 ]);
 
 const names = new Map(categoryNames.map(name => [name.toLowerCase(), name]));
+names.set('exploring london with nono', london);
+names.set('exploring london', london);
+names.set('exploring paris with nono', paris);
+names.set('exploring paris', paris);
 names.set("nono's outfits", outfits);
 names.set('me and nono', together);
 const retired = new Set(['at home', 'at home with nono', 'the day i fell in love', 'random']);
 
-function canonical(value) {
+export function canonicalCategory(value) {
   const name = value?.trim().replace(/\s+/g, ' ') || '';
   const key = name.toLowerCase().replaceAll('’', "'");
   return retired.has(key) ? '' : names.get(key) || name;
@@ -73,12 +77,12 @@ const memberships = {
 };
 
 export function photoCategories(id, original, change) {
-  const base = canonical(original);
-  const saved = canonical(change?.category);
+  const base = canonicalCategory(original);
+  const saved = canonicalCategory(change?.category);
   // An explicit selection must win even if someone removes all but the original tag.
   // Legacy date and note edits also stored a copy of the original category.
   const chosen = change?.categories ?? (saved && saved !== base
     ? [saved] : [base, ...(memberships[id] || [])]);
-  const result = [...new Set(chosen.map(canonical).filter(Boolean))];
+  const result = [...new Set(chosen.map(canonicalCategory).filter(Boolean))];
   return result.length ? result.slice(0, 3) : [together];
 }

@@ -1,4 +1,5 @@
-import { api, setImage, monthNames, dateText } from './api.js?v=9';
+import { api, setImage, monthNames, dateText } from './api.js?v=10';
+import { canonicalCategory } from './categories.js?v=10';
 import { captureDate } from './capture.js';
 import { compressPhoto } from './compress.js';
 
@@ -31,11 +32,10 @@ function image(src, alt = '') {
   return img;
 }
 
-export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
+export function showManager({ albums, mode='edit', onChange, onLock }) {
   if (document.querySelector('#photo-manager[open]')) return;
   const keyFor = name => name.trim().replace(/\s+/g,' ').replace(/’/g,"'").toLowerCase();
-  const retired = new Set(['random','at home','at home with nono','the day i fell in love',"nono's outfits",'me and nono']);
-  const names = [...new Set(albums.map(a => a.name))].filter(name => !retired.has(keyFor(name)))
+  const names = [...new Set(albums.map(a => canonicalCategory(a.name)).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, 'en'));
   const library = [...new Map(albums.flatMap(a => a.photos.map(p => [p.id, p]))).values()];
   const queue = new Set();
@@ -170,7 +170,7 @@ export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
   }
 
   function categoryPicker(form, item) {
-    const selected = new Set(item.categories || (item.category ? [item.category] : []));
+    const selected = new Set((item.categories ?? [item.category]).map(canonicalCategory).filter(Boolean));
     const root = element('div', 'pm-field pm-categories');
     const header = element('div', 'pm-cat-label', 'Categories');
     const count = element('span');
@@ -232,13 +232,13 @@ export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
       options.set(name, option);
     }
     function addCustom() {
-      const text = custom.value.trim().replace(/\s+/g,' ');
-      const key = keyFor(text);
-      if (!text || retired.has(key)) {
-        announce(text ? 'Please choose another category name.' : 'Enter a category name.', true);
+      const text = canonicalCategory(custom.value);
+      if (!text) {
+        announce(custom.value.trim() ? 'Please choose another category name.' : 'Enter a category name.', true);
         custom.focus();
         return false;
       }
+      const key = keyFor(text);
       const name = [...options.keys()].find(n => keyFor(n) === key) || text;
       if (selected.size >= 3 && !selected.has(name)) {
         announce('Remove a category before adding another.', true);
@@ -505,7 +505,7 @@ export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
     const preview = image(item.src, item.alt || item.caption);
     preview.className = 'pm-edit-preview';
     const input = caption(item.caption);
-    if (!photo) form.append(button('← All photos',browse,'pm-link'));
+    form.append(button('← All photos',browse,'pm-link'));
     form.append(preview, field('Note', input));
     const read = details(form, item);
     const path = 'photos/' + encodeURIComponent(item.id);
@@ -558,8 +558,7 @@ export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
   }
 
   updateUpload();
-  if (photo) edit(library.find(p => p.id === photo.id) || photo);
-  else if(mode==='upload') show('upload', upload, send);
+  if(mode==='upload') show('upload', upload, send);
   else browse();
   dlg.showModal();
   if (mode==='upload') pick.focus({preventScroll:true});

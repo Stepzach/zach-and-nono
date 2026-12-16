@@ -1,4 +1,4 @@
-import { categoryNames, photoCategories } from './categories.js?v=9';
+import { categoryNames, photoCategories } from './categories.js?v=10';
 import { originalMonths } from './months.js?v=6';
 
 export const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];

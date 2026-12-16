@@ -1,8 +1,8 @@
-import { categoryNames, albumCovers } from './categories.js?v=9';
+import { categoryNames, albumCovers } from './categories.js?v=10';
 import { originalPosition } from './months.js?v=6';
 import { enter } from './gate.js?v=9';
-import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=9';
-import { showManager } from './manage.js?v=9';
+import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=10';
+import { showManager } from './manage.js?v=10';
 
 const template = document.getElementById('gallery');
 let controller;
@@ -123,11 +123,10 @@ function mount(archive, edited = false, query = '') {
   const compact = matchMedia('(max-width:919px),(max-height:559px)');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
-  const shortNames = ['Exploring London','Food'];
   const knownSlugs = ['london','food','goofy','us','beautiful','outfits','paris','holidays'];
   const slugs = archive.map(a => knownSlugs[originalIndex(a)] || 'album-' + encodeURIComponent(a.name));
   const title = i => archive[i].name.replace("'",'’');
-  const label = i => shortNames[originalIndex(archive[i])] || title(i);
+  const label = i => archive[i].name==='Food with Nono' ? 'Food' : title(i);
   const order = () => archive.map((a,i)=>i).sort((a,b)=>label(a).localeCompare(label(b),'en'));
   // Index each photo once, but use every membership for browsing and filtering.
   const photos = archive.flatMap((a,album) => a.photos.filter(p=>p.category===a.name).map(p=>({...p,album})));
@@ -144,7 +143,7 @@ function mount(archive, edited = false, query = '') {
   let dateFilter='',albumFilter='';
   let filter='', selection=photos, randomSet=[], gridFilter='', view='', active=null, enlarged=false, previous=null, anchor=null;
   const cloud=el('photos'), viewer=el('viewer'), page=el('page'), content=el('content');
-  const categoryNav=el('categories');
+  const categoryNav=el('categories'), monthNav=el('month-rail');
   function stopIntro(){el('intro').hidden=true;}
   el('empty').hidden=!!photos.length;
   if(edited || reduce.matches || !photos.length)stopIntro();
@@ -191,7 +190,7 @@ function mount(archive, edited = false, query = '') {
     const base=phone?clamp(W*.208,63,88):tablet?clamp(W*.098,62,92):large?clamp(W*.074,112,142):clamp(W*.075,83,104);
     const cy=phone?H*.49:tablet?H*.475:H*.49;
     const cx=W*.5;
-    const fieldW=phone?W*.97:tablet?W*.86:Math.min(W*(large?.636:.69), W-2*(categoryNav.offsetWidth+(W<=1130?41:55)),H*1.53);
+    const fieldW=phone?W*.97:tablet?W*.86:Math.min(W*(large?.636:.69), W-2*(Math.max(categoryNav.offsetWidth,monthNav.offsetWidth)+(W<=1130?41:55)),H*1.53);
     const fieldH=phone?H*.79:tablet?H*.73:Math.min(H*.765,W*.54,large?H*.675:820);
     const height=Math.max(125,fieldH);
     const width=Math.max(180,fieldW);
@@ -273,16 +272,21 @@ function mount(archive, edited = false, query = '') {
   function filterButton(key,name){
     const b=make('button',name);b.dataset.filter=key;return b;
   }
+  function filterPair(key,name,kind){
+    const pair=make('div',null,'filter-pair');
+    const clear=make('button','×','clear');
+    clear.dataset.clear=kind;
+    clear.dataset.slug=key;
+    clear.hidden=true;
+    clear.setAttribute('aria-label',kind==='date'?'Clear month':'Clear category');
+    pair.append(filterButton(key,name),clear);
+    return pair;
+  }
   function filters(){
     renderCalendar();
-    categoryNav.replaceChildren(filterButton('random','Random'),...order().map(i=>{
-      const pair=make('div',null,'filter-pair');
-      const clear=make('button','×','clear');
-      clear.dataset.clear='album';clear.dataset.slug=slugs[i];clear.hidden=true;
-      clear.setAttribute('aria-label','Clear category');
-      pair.append(filterButton(slugs[i],label(i)),clear);
-      return pair;
-    }));
+    renderMonths();
+    categoryNav.replaceChildren(filterButton('random','Random'),
+      ...order().map(i=>filterPair(slugs[i],label(i),'album')));
     for(const f of fields)f.node.setAttribute('aria-label',caption(f.p)+' — '+f.p.alt);
     markFilter();
   }
@@ -294,7 +298,9 @@ function mount(archive, edited = false, query = '') {
       if(date)b.textContent=dateFilter?(monthNames[Number(dateFilter.slice(5))-1]?.slice(0,3)||'')+' '+dateFilter.slice(0,4):'Months';
     });
     all('[data-clear]').forEach(b=>{
-      b.hidden=b.dataset.clear==='date'?!dateFilter:!albumFilter||!!b.dataset.slug&&b.dataset.slug!==albumFilter;
+      const selected=b.dataset.clear==='date'?dateFilter:albumFilter;
+      b.hidden=!selected || (!!b.dataset.slug && b.dataset.slug!==selected);
+      if(b.id==='clear-year')b.hidden=!selected || selected.length!==4;
     });
     el('reset-month').hidden=!dateFilter;
   }
@@ -309,7 +315,12 @@ function mount(archive, edited = false, query = '') {
     albumFilter=parts.find(k=>slugs.includes(k))||'';
     dateFilter=parts.find(isDate)||'';
     filter=value==='random'?'random':[albumFilter,dateFilter].filter(Boolean).join('+');
-    if(dateFilter){calendarYear=Number(dateFilter.slice(0,4));renderCalendar()}
+    if(dateFilter)calendarYear=Number(dateFilter.slice(0,4));
+    if(filter==='random')calendarYear=new Date().getFullYear();
+    if(dateFilter || filter==='random'){
+      if(calendarYear!==railYear)renderMonths();
+      renderCalendar();
+    }
     if(filter==='random'){
       const pool=photos.length>=10 ? photos.filter(p=>!randomSet.includes(p)) : [...photos];
       randomSet=[];
@@ -397,7 +408,6 @@ function mount(archive, edited = false, query = '') {
   });
   viewer.addEventListener('click',e=>{
     if(justSwiped){justSwiped=false;return}
-    if(e.target.closest('#edit')){ manage(active);return; }
     if(e.target.closest('#zoom')){
       if(enlarged)closePhoto();
       else{enlarged=true;positionPhoto()}
@@ -405,6 +415,7 @@ function mount(archive, edited = false, query = '') {
   });
   function closeMenu(){
     closeViews();
+    closeRailYears();
     el('months').classList.remove('open');
     all('.rail.open').forEach(n=>n.classList.remove('open'));
     all('[data-menu]').forEach(n=>n.setAttribute('aria-expanded','false'));
@@ -415,7 +426,7 @@ function mount(archive, edited = false, query = '') {
     closeMenu();
     if(!open)return;
     if(key==='months'){
-      calendarYear=dateFilter?Number(dateFilter.slice(0,4)):new Date().getFullYear();
+      calendarYear=dateFilter?Number(dateFilter.slice(0,4)):railYear;
       renderCalendar();
     }
     el(key).classList.add('open');
@@ -424,10 +435,10 @@ function mount(archive, edited = false, query = '') {
   }
   all('[data-menu]').forEach(b=>b.onclick=()=>toggleMenu(b.dataset.menu,b));
   el('scrim').onclick=closeMenu;
-  function manage(photo, mode='edit'){
+  function manage(mode='edit'){
     closeMenu();
     stopIntro();
-    showManager({ albums:archive, photo, mode, onLock:lock, onChange:async () => {
+    showManager({ albums:archive, mode, onLock:lock, onChange:async () => {
       closePhoto(false);
       const scroll = page.scrollTop;
       document.body.inert = true;
@@ -443,11 +454,12 @@ function mount(archive, edited = false, query = '') {
     }});
   }
   el('manage').onclick=()=>manage();
-  el('upload').onclick=()=>manage(null,'upload');
+  el('upload').onclick=()=>manage('upload');
   document.addEventListener('keydown',e=>{
     if(document.querySelector('dialog[open]')||e.target===switcher)return;
     if(e.key==='Escape'){
       if(active)closePhoto();
+      else if(!yearMenu.hidden){closeRailYears();yearButton.focus()}
       else if(document.querySelector('.open'))closeMenu();
       else go(view==='grid'?'albums':'');
       return;
@@ -456,8 +468,9 @@ function mount(archive, edited = false, query = '') {
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(e.key==='ArrowRight'?1:-1)}
     if(e.key==='Tab'){
       e.preventDefault();
-      const controls=[el('zoom'),el('edit'),el('dismiss')];
-      controls[(controls.indexOf(document.activeElement)+(e.shiftKey?2:1))%3].focus();
+      const controls=[el('zoom'),el('dismiss')];
+      const next=controls.indexOf(document.activeElement)+(e.shiftKey?-1:1);
+      controls[(next+controls.length)%controls.length].focus();
     }
   },{signal});
 
@@ -582,8 +595,55 @@ function mount(archive, edited = false, query = '') {
   switcher.onkeydown=views.onkeydown=menuKeys;
   for(const type of ['pointerdown','focusin'])document.addEventListener(type,e=>{
     if(!views.hidden&&!e.target.closest('.view-switch'))closeViews();
+    if(!yearMenu.hidden&&!e.target.closest('#rail-year,#rail-years'))closeRailYears();
     if(type==='focusin'&&!e.target.closest('#months,[data-menu],.rail')&&el('months').classList.contains('open'))closeMenu();
   },{signal});
+  // The desktop rail and compact calendar share the same month keys and filters.
+  const yearButton=el('rail-year'), yearMenu=el('rail-years');
+  const availableYears=[...new Set([...years,new Date().getFullYear()])].sort((a,b)=>b-a);
+  let railYear;
+  function closeRailYears(){
+    yearMenu.hidden=true;
+    yearButton.setAttribute('aria-expanded','false');
+  }
+  function renderMonths(){
+    railYear=calendarYear;
+    yearButton.textContent=String(railYear);
+    yearButton.disabled=availableYears.length<2;
+    const rows=monthNames.map((name,i)=>{
+      const key=monthKey(railYear,i+1);
+      const row=filterPair(key,name,'date');
+      const button=row.children[0];
+      button.disabled=!monthKeys.has(key);
+      button.setAttribute('aria-label',name+' '+railYear);
+      return row;
+    });
+    const undated=monthKey(railYear,0);
+    if(monthKeys.has(undated))rows.push(filterPair(undated,'Undated','date'));
+    el('month-list').replaceChildren(...rows);
+  }
+  yearButton.onclick=()=>{
+    const open=yearMenu.hidden;
+    closeMenu();
+    if(!open)return;
+    yearMenu.replaceChildren(...availableYears.map(y=>{
+      const b=make('button',String(y));
+      b.setAttribute('aria-current',String(y===railYear));
+      b.onclick=()=>{
+        closeRailYears();
+        yearButton.focus();
+        if(y===railYear)return;
+        calendarYear=y;
+        renderMonths();
+        renderCalendar();
+        if(dateFilter)go(albumFilter);
+        else markFilter();
+      };
+      return b;
+    }));
+    yearMenu.hidden=false;
+    yearButton.setAttribute('aria-expanded','true');
+  };
   function renderCalendar(){
     const year=el('calendar-year');
     year.textContent=String(calendarYear);
@@ -609,8 +669,7 @@ function mount(archive, edited = false, query = '') {
   el('calendar-year').onclick=()=>{
     const list=el('year-options');
     if(!list.hidden){renderCalendar();return}
-    const current=new Date().getFullYear();
-    const choices=[...new Set([...years,current,calendarYear])].sort((a,b)=>b-a);
+    const choices=[...new Set([...availableYears,calendarYear])].sort((a,b)=>b-a);
     list.replaceChildren(...choices.map(y=>{
       const b=make('button',String(y));
       b.setAttribute('aria-current',String(calendarYear===y));
@@ -672,7 +731,11 @@ function mount(archive, edited = false, query = '') {
     frame=requestAnimationFrame(()=>{layout();positionPhoto()});
   },{signal});
   signal.addEventListener('abort',()=>cancelAnimationFrame(frame),{once:true});
-  compact.addEventListener('change',closeMenu,{signal});
+  compact.addEventListener('change',()=>{
+    closeMenu();
+    calendarYear=railYear;
+    renderCalendar();
+  },{signal});
   filters();refresh();
 }
 

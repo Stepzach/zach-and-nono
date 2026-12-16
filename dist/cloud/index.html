@@ -12,12 +12,12 @@
   <meta name="description" content="Zach &amp; Nono. Our favourite moments.">
   <title>Zach &amp; Nono</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="gallery.css?v=9">
+  <link rel="stylesheet" href="gallery.css?v=10">
   <link rel="stylesheet" href="gate.css">
   <link rel="stylesheet" href="manage.css?v=5">
-  <link rel="stylesheet" href="memories.css?v=9">
+  <link rel="stylesheet" href="memories.css?v=10">
   <link rel="stylesheet" href="picker.css?v=9">
-  <script type="module" src="gallery.js?v=9"></script>
+  <script type="module" src="gallery.js?v=10"></script>
 </head>
 <body>
   <noscript>Enable JavaScript to open Zach &amp; Nono.</noscript>
@@ -42,17 +42,21 @@
       </nav>
     </div>
     <header>
-      <h1><a href="#" data-home>Zach &amp; Nono</a></h1>
+      <gallery-theme></gallery-theme>
       <div class="actions">
-        <gallery-theme></gallery-theme>
         <button id="manage" class="pill">Edit</button>
         <button id="upload" class="pill">Upload</button>
       </div>
+      <h1><a href="#" data-home>Zach &amp; Nono</a></h1>
     </header>
-    <div id="month-trigger" class="filter-pair">
-      <button data-menu="months" aria-controls="months" aria-expanded="false">Months</button>
-      <button class="clear" data-clear="date" aria-label="Clear month" hidden>×</button>
-    </div>
+    <nav id="month-rail" class="rail" aria-label="Months">
+      <div class="filter-pair">
+        <button id="rail-year" aria-expanded="false" aria-controls="rail-years"></button>
+        <button class="clear" id="clear-year" data-clear="date" aria-label="Clear year" hidden>×</button>
+      </div>
+      <div id="rail-years" class="flyout" hidden></div>
+      <div id="month-list"></div>
+    </nav>
     <section id="months" class="flyout" aria-label="Filter by month">
       <div class="calendar-head">
         <button id="prev-year" aria-label="Previous year">‹</button>
@@ -92,7 +96,6 @@
         <button id="zoom" aria-label="Enlarge"><img id="preview" alt=""><img id="large" alt=""></button>
         <figcaption id="caption" aria-live="polite"></figcaption>
       </figure>
-      <button class="pill" id="edit">Edit photo</button>
       <button id="dismiss" aria-label="Close">×</button>
     </div>
     <div id="status" role="status" class="sr-only"></div>
