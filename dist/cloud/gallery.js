@@ -1,17 +1,17 @@
 import { originalPosition } from './months.js?v=6';
-import { enter } from './gate.js';
-import { dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=6';
-import { showManager } from './manage.js?v=6';
+import { enter } from './gate.js?v=8';
+import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=8';
+import { showManager } from './manage.js?v=8';
 
 const template = document.getElementById('gallery');
 let controller;
-function mount(archive, edited = false) {
+function mount(archive, edited = false, query = '') {
   controller?.abort();
   controller = new AbortController();
   const signal = controller.signal;
   document.body.classList.remove('reading','viewing');
   document.body.replaceChildren(template.content.cloneNode(true));
-  const notes = {
+  const descriptions = {
   "95b27c1ff6c055fa": "A smiling cyclist in white rides along a tree-lined street.",
   "c6f722b57e6a7da8": "A cyclist tilts her head above a bright green basket.",
   "c6bb86e334006dad": "A woman looks towards a bandstand beneath pink sunset clouds.",
@@ -102,14 +102,14 @@ function mount(archive, edited = false) {
   "5c938fcb13332646": "Two people arrange colourful balloon letters on the floor.",
   "5f12cb2a7a9acfcd": "A colourful painting of boats and palm trees held up against the wall."
 };
-  const initial = Object.keys(notes);
+  const initial = Object.keys(descriptions);
   const knownAlbums = ["Exploring London with Nono","Food with Nono","Goofy Nono","Me and Nono","My Beautiful Nono","Nono's Outfits","The day I fell in love","At home with Nono"];
   const originalIndex = a => knownAlbums.indexOf(a.name);
   for (const a of archive) {
     for (const photo of a.photos) {
       photo.year = Number(photo.year || a.year || 2026);
       photo.caption ||= '';
-      photo.alt ||= notes[photo.id] || photo.caption || a.name;
+      photo.alt ||= descriptions[photo.id] || photo.caption || a.name;
     }
   }
   const el = id => document.getElementById(id);
@@ -138,6 +138,7 @@ function mount(archive, edited = false) {
   );
   const years = [...new Set(photos.map(p=>p.year))].sort();
   const caption = p => [p.caption,title(p.album),dateText(p)].filter(Boolean).join(', ');
+  let dateFilter='',albumFilter='';
   let filter='', selection=photos, randomSet=[], gridFilter='', view='', active=null, enlarged=false, previous=null, anchor=null;
   const cloud=el('photos'), viewer=el('viewer'), page=el('page'), content=el('content');
   const categoryNav=el('categories');
@@ -192,9 +193,10 @@ function mount(archive, edited = false) {
     const height=Math.max(125,fieldH);
     const width=Math.max(180,fieldW);
     const isYear=years.some(y=>filter===String(y)) && selection.length===photos.length;
-    const filtered=Boolean(filter)&&!isYear&&selection.length>0;
+    const filtered=Boolean(filter)&&!isYear;
     cloud.classList.toggle('filtered',filtered);
-    const spotlight = filtered ? arrangeSelection(width,height,selection,base,phone) : null;
+    cloud.style.visibility=selection.length?'':'hidden';
+    const spotlight = filtered && selection.length ? arrangeSelection(width,height,selection,base,phone) : null;
     for(const f of fields){
       const {node,p,i,point,depth,dx,dy}=f;
       const ratio=p.width/p.height;
@@ -269,25 +271,52 @@ function mount(archive, edited = false) {
     const b=make('button',name);b.dataset.filter=key;return b;
   }
   function filters(){
-    el('years').replaceChildren(...years.map(y=>filterButton(y,y)));
-    categoryNav.replaceChildren(filterButton('random','Random'),...order().map(i=>filterButton(slugs[i],label(i))));
+    renderCalendar();
+    categoryNav.replaceChildren(filterButton('random','Random'),...order().map(i=>{
+      const pair=make('div',null,'filter-pair');
+      const clear=make('button','×','clear');
+      clear.dataset.clear='album';clear.dataset.slug=slugs[i];clear.hidden=true;
+      clear.setAttribute('aria-label','Clear category');
+      pair.append(filterButton(slugs[i],label(i)),clear);
+      return pair;
+    }));
     for(const f of fields)f.node.setAttribute('aria-label',caption(f.p)+' — '+f.p.alt);
     markFilter();
   }
   function markFilter(){
-    all('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)));
-    all('[data-menu]').forEach(b=>b.classList.toggle('selected',!!el(b.dataset.menu).querySelector('[aria-pressed=true]')&&filter!=='random'));
+    all('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(!!b.dataset.filter&&[filter,dateFilter,albumFilter].includes(b.dataset.filter))));
+    all('[data-menu]').forEach(b=>{
+      const date=b.dataset.menu==='months';
+      b.classList.toggle('selected',!!(date?dateFilter:albumFilter));
+      if(date)b.textContent=dateFilter?(monthNames[Number(dateFilter.slice(5))-1]?.slice(0,3)||'')+' '+dateFilter.slice(0,4):'Months';
+    });
+    all('[data-clear]').forEach(b=>{
+      b.hidden=b.dataset.clear==='date'?!dateFilter:!albumFilter||!!b.dataset.slug&&b.dataset.slug!==albumFilter;
+    });
+    el('reset-month').hidden=!dateFilter;
+  }
+  function applyFilter(val){
+    if(val==='random'){go('random');return}
+    const date=isDate(val)||!val?(val===dateFilter?'':val):dateFilter;
+    const album=slugs.includes(val)?(val===albumFilter?'':val):albumFilter;
+    go([album,date].filter(Boolean).join('+'));
   }
   function choose(value){
-    filter=value;
-    if(value==='random'){
+    const parts=value.split('+');
+    albumFilter=parts.find(k=>slugs.includes(k))||'';
+    dateFilter=parts.find(isDate)||'';
+    filter=value==='random'?'random':[albumFilter,dateFilter].filter(Boolean).join('+');
+    if(dateFilter){calendarYear=Number(dateFilter.slice(0,4));renderCalendar()}
+    if(filter==='random'){
       const pool=photos.length>=10 ? photos.filter(p=>!randomSet.includes(p)) : [...photos];
       randomSet=[];
       while(randomSet.length<5 && pool.length)randomSet.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
       selection=randomSet;
-    }else if(slugs.includes(value)) selection=photos.filter(p=>slugs[p.album]===value);
-    else if(value) selection=photos.filter(p=>String(p.year)===value);
-    else selection=photos;
+    }else selection=photos.filter(p=>
+      (!albumFilter||slugs[p.album]===albumFilter)&&
+      (!dateFilter||String(p.year)===dateFilter||monthKey(p.year,p.month)===dateFilter));
+    el('empty').hidden=!!selection.length;
+    el('empty').textContent=photos.length?'No photos match both filters. Clear one to see more.':'Choose Upload to add your first photo.';
     markFilter();layout();
     el('status').textContent=countPhotos(selection.length);
   }
@@ -297,12 +326,12 @@ function mount(archive, edited = false) {
     const ratio=active.width/active.height;
     const small=compact.matches||!!view;
     const pad=small?18:Math.max(85,W*.13);
-    const heightCap=Math.min(H-144,H*(enlarged?.78:small?.65:.47));
+    const heightCap=Math.min(H-178,H*(enlarged?.72:small?.63:.47));
     const widthCap=Math.min(W-2*pad,W*(enlarged?.93:small?.78:.44));
     const w=Math.max(1,Math.min(widthCap,heightCap*ratio));
     const h=w/ratio;
     const x=small||enlarged?W/2:clamp(anchor.x,pad+w/2,W-pad-w/2);
-    const y=small||enlarged?H*.48:clamp(anchor.y,55+h/2,H-h/2-114);
+    const y=small||enlarged?H*.46:clamp(anchor.y,56+h/2,H-h/2-121);
     const figure=viewer.querySelector('figure');
     figure.style.setProperty('--frame',active.width+'/'+active.height);
     figure.style.setProperty('--width',w+'px');
@@ -324,7 +353,10 @@ function mount(archive, edited = false) {
     setImage(el('preview'),p.src);el('preview').alt=p.alt;
     large.onload=()=>{if(active===p)large.classList.add('ready')};
     setImage(large,p.full);
-    el('caption').textContent=caption(p);
+    const info=el('caption');
+    info.replaceChildren();
+    if(p.caption)info.append(make('strong',p.caption,'note'));
+    info.append(make('span',title(p.album),'category'),make('time',dateText(p)));
     viewer.hidden=false;
     document.body.classList.add('viewing');
     positionPhoto();
@@ -346,7 +378,7 @@ function mount(archive, edited = false) {
     if(restore&&previous?.isConnected)previous.focus({preventScroll:true});
   }
   function move(step){
-    const list=view==='list'?chronological:view==='grid'?gridPhotos():selection;
+    const list=view==='list'?results:view==='grid'?gridPhotos():selection;
     if(!list.includes(active)||list.length<2)return;
     openPhoto(list[(list.indexOf(active)+step+list.length)%list.length],null,true);
   }
@@ -368,6 +400,8 @@ function mount(archive, edited = false) {
     }else if(!e.target.closest('figcaption'))closePhoto();
   });
   function closeMenu(){
+    closeViews();
+    el('months').classList.remove('open');
     all('.rail.open').forEach(n=>n.classList.remove('open'));
     all('[data-menu]').forEach(n=>n.setAttribute('aria-expanded','false'));
     el('scrim').hidden=true;
@@ -376,23 +410,27 @@ function mount(archive, edited = false) {
     const open=!el(key).classList.contains('open');
     closeMenu();
     if(!open)return;
+    if(key==='months'){
+      calendarYear=dateFilter?Number(dateFilter.slice(0,4)):new Date().getFullYear();
+      renderCalendar();
+    }
     el(key).classList.add('open');
     btn.setAttribute('aria-expanded','true');
     el('scrim').hidden=false;
   }
   all('[data-menu]').forEach(b=>b.onclick=()=>toggleMenu(b.dataset.menu,b));
   el('scrim').onclick=closeMenu;
-  function manage(photo){
+  function manage(photo, mode='edit'){
     closeMenu();
     stopIntro();
-    showManager({ albums:archive, photo, onLock:lock, onChange:async () => {
+    showManager({ albums:archive, photo, mode, onLock:lock, onChange:async () => {
       closePhoto(false);
       const scroll = page.scrollTop;
       document.body.inert = true;
       try {
         const updated = await readArchive();
         releaseMedia();
-        mount(updated, true);
+        mount(updated, true, search.value);
         if (view) el('page').scrollTop = scroll;
       } catch {
         alert('Changes saved. Please reopen the gallery to see them.');
@@ -401,6 +439,7 @@ function mount(archive, edited = false) {
     }});
   }
   el('manage').onclick=()=>manage();
+  el('upload').onclick=()=>manage(null,'upload');
   document.addEventListener('keydown',e=>{
     if(document.querySelector('dialog[open]')||e.target===switcher)return;
     if(e.key==='Escape'){
@@ -446,6 +485,38 @@ function mount(archive, edited = false) {
     if(!archive.length)overview.append(make('p','Add a photo to create your first album.'));
     content.append(overview);
   }
+  const monthKey=(year,month)=>year+'-'+String(month).padStart(2,'0');
+  const monthKeys=new Set(photos.map(p=>monthKey(p.year,p.month)));
+  const isDate=key=>monthKeys.has(key)||years.includes(Number(key));
+  let calendarYear=new Date().getFullYear();
+  const search=el('photo-search');
+  search.value=query;
+  let results=chronological;
+  const normalise=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+    .replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  const index=chronological.map(p=>normalise([p.caption,p.alt,p.category,label(p.album),dateText(p),
+    p.month?monthKey(p.year,p.month):'',p.source?.split('/').pop()].join(' ')));
+  function findPhotos(){
+    const text=normalise(search.value);
+    const words=text.split(' ');
+    const buttons=el('content').children[0].children;
+    results=chronological.filter((p,i)=>{
+      const visible=words.every(word=>index[i].includes(word));
+      buttons[i].hidden=!visible;
+      return visible;
+    });
+    el('clear-search').hidden=!search.value;
+    el('found').textContent=text?countPhotos(results.length):'';
+    el('no-results').hidden=!photos.length||!!results.length;
+  }
+  search.oninput=()=>{if(view==='list'){findPhotos();page.scrollTop=0}};
+  el('clear-search').onclick=()=>{search.value='';search.oninput();search.focus()};
+  search.onkeydown=e=>{
+    if(e.key==='Escape'){
+      e.preventDefault();e.stopPropagation();
+      if(search.value){search.value='';search.oninput()}else search.blur();
+    }else if(e.key==='Enter')search.blur();
+  };
   function showGrid(list=false){
     const items=list?chronological:gridPhotos();
     const i=slugs.indexOf(gridFilter);
@@ -459,15 +530,90 @@ function mount(archive, edited = false) {
       img.alt=p.alt;img.loading='lazy';setImage(img,p.src);
       button.append(img);
       if(list)button.setAttribute('aria-label',caption(p)+' — '+p.alt);
-      else button.append(make('span',[p.caption,dateText(p)].filter(Boolean).join(' · ')));
+      else {
+        if(p.caption)button.append(make('strong',p.caption,'note'));
+        button.append(make('time',dateText(p)));
+      }
       button.onclick=()=>openPhoto(p,button);
       grid.append(button);
     }
-    if(!items.length)grid.append(make('p','Choose Edit to add your first photo.'));
+    if(!items.length)grid.append(make('p','Choose Upload to add your first photo.'));
     content.append(grid);
+    if(list)findPhotos();
   }
   const switcher=el('view-switch');
-  switcher.onchange=()=>go(switcher.value);
+  const views=el('views');
+  const options=all('#views [data-view]');
+  function syncViews(){
+    switcher.value=view==='grid'?'albums':view;
+    el('view-label').textContent=({albums:'Album view',list:'List view'})[switcher.value]||'Dump view';
+    for(const b of options)b.setAttribute('aria-current',String(b.dataset.view===switcher.value));
+  }
+  function closeViews(){
+    views.hidden=true;
+    switcher.setAttribute('aria-expanded','false');
+  }
+  function showViews(){
+    closeMenu();
+    views.hidden=false;
+    switcher.setAttribute('aria-expanded','true');
+  }
+  switcher.onclick=()=>views.hidden?showViews():closeViews();
+  for(const b of options)b.onclick=()=>{closeViews();switcher.focus();go(b.dataset.view)};
+  function menuKeys(e){
+    if(e.key==='Escape'&&!views.hidden){
+      e.stopPropagation();closeViews();switcher.focus();return;
+    }
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+    e.preventDefault();
+    if(views.hidden)showViews();
+    const index=options.indexOf(document.activeElement);
+    const last=options.length-1;
+    const target=e.key==='Home'?0:e.key==='End'?last:e.key==='ArrowUp'?(index<=0?last:index-1):(index+1)%options.length;
+    options[target].focus();
+  }
+  switcher.onkeydown=views.onkeydown=menuKeys;
+  for(const type of ['pointerdown','focusin'])document.addEventListener(type,e=>{
+    if(!views.hidden&&!e.target.closest('.view-switch'))closeViews();
+    if(type==='focusin'&&!e.target.closest('#months,[data-menu],.rail')&&el('months').classList.contains('open'))closeMenu();
+  },{signal});
+  function renderCalendar(){
+    const year=el('calendar-year');
+    year.textContent=String(calendarYear);
+    year.setAttribute('aria-expanded','false');
+    el('year-options').hidden=true;
+    el('month-grid').hidden=false;
+    el('prev-year').disabled=calendarYear<=1000;
+    el('next-year').disabled=calendarYear>=9999;
+    const cells=monthNames.map((name,i)=>{
+      const key=monthKey(calendarYear,i+1);
+      const button=filterButton(key,name.slice(0,3));
+      button.disabled=!monthKeys.has(key);
+      button.setAttribute('aria-label',name+' '+calendarYear);
+      button.setAttribute('aria-pressed',String(dateFilter===key));
+      return button;
+    });
+    el('month-grid').replaceChildren(...cells);
+    const key=monthKey(calendarYear,0);
+    if(monthKeys.has(key))el('month-grid').append(filterButton(key,'Undated'));
+  }
+  el('prev-year').onclick=()=>{calendarYear--;renderCalendar()};
+  el('next-year').onclick=()=>{calendarYear++;renderCalendar()};
+  el('calendar-year').onclick=()=>{
+    const list=el('year-options');
+    if(!list.hidden){renderCalendar();return}
+    const current=new Date().getFullYear();
+    const choices=[...new Set([...years,current,calendarYear])].sort((a,b)=>b-a);
+    list.replaceChildren(...choices.map(y=>{
+      const b=make('button',String(y));
+      b.setAttribute('aria-current',String(calendarYear===y));
+      b.onclick=()=>{calendarYear=y;renderCalendar();el('calendar-year').focus()};
+      return b;
+    }));
+    el('calendar-year').setAttribute('aria-expanded','true');
+    el('month-grid').hidden=true;
+    list.hidden=false;
+  };
   let albumScroll=0;
   function refresh(){
     closePhoto(false);closeMenu();
@@ -478,7 +624,9 @@ function mount(archive, edited = false) {
     const child=key.startsWith('albums/')?key.slice(7):'';
     gridFilter=slugs.includes(child)?child:'';
     view=gridFilter?'grid':(key==='albums'||child)?'albums':(key==='grid'||key==='list')?'list':'';
-    switcher.value=view==='grid'?'albums':view;
+    syncViews();
+    el('search-area').hidden=view!=='list';
+    el('no-results').hidden=true;
     page.classList.toggle('list-view',view==='list');
     el('page-title').classList.toggle('sr-only',view==='list');
     document.body.classList.toggle('reading',!!view);
@@ -490,7 +638,7 @@ function mount(archive, edited = false) {
       page.scrollTop=before==='grid'&&view==='albums'?albumScroll:0;
       page.focus({preventScroll:true});
     }else{
-      choose(['random',...slugs,...years.map(String)].includes(key)?key:'');
+      choose(key);
     }
   }
   function go(key){
@@ -498,12 +646,14 @@ function mount(archive, edited = false) {
     else location.hash=key;
   }
   window.addEventListener('hashchange',refresh,{signal});
-  window.addEventListener('pageshow',()=>{switcher.value=view==='grid'?'albums':view;},{signal});
+  window.addEventListener('pageshow',syncViews,{signal});
   document.addEventListener('click',e=>{
+    const clear=e.target.closest('[data-clear]');
+    if(clear){go(clear.dataset.clear==='date'?albumFilter:dateFilter);return}
     const b=e.target.closest('[data-filter]');
     if(b){
       const val=b.dataset.filter;
-      go(val===filter&&val!=='random'?'':val);
+      applyFilter(val);
       return;
     }
     if(e.target.closest('[data-home]')){e.preventDefault();go('');return}

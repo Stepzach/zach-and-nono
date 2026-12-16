@@ -3,16 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1c1c1c">
+  <meta name="theme-color" content="#fff">
+  <script>
+    const hour = new Date().getHours();
+    if(hour < 7 || hour >= 19){
+      document.documentElement.dataset.theme = 'dark';
+      document.querySelector('meta[name="theme-color"]').content='#141416';
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&amp;family=Nunito:wght@300;400&amp;display=swap" rel="stylesheet">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="description" content="Zach &amp; Nono. A collection of our best moments.">
+  <meta name="description" content="Zach &amp; Nono. Our favourite moments.">
   <title>Zach &amp; Nono</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="gallery.css?v=7">
+  <link rel="stylesheet" href="gallery.css?v=8">
   <link rel="stylesheet" href="gate.css">
   <link rel="stylesheet" href="manage.css?v=5">
-  <link rel="stylesheet" href="dates.css">
-  <script type="module" src="gallery.js?v=7"></script>
+  <link rel="stylesheet" href="memories.css?v=8">
+  <script type="module" src="gallery.js?v=8"></script>
 </head>
 <body>
   <noscript>Enable JavaScript to open Zach &amp; Nono.</noscript>
@@ -21,38 +31,60 @@
     <main id="cloud" aria-label="Dump view">
       <div id="photos"></div>
       <div class="intro" id="intro" aria-hidden="true">
-        <p>A collection of our best moments</p>
-        <p>Choose a photo, a year or a category.</p>
+        <p>Our favourite moments</p>
+        <p>Pick a photo, a month or an album.</p>
       </div>
-      <p hidden id="empty">No photos yet. Choose Edit to add one.</p>
+      <p hidden id="empty">No photos yet. Choose Upload to add one.</p>
     </main>
     <div class="view-switch">
-      <select id="view-switch" aria-label="Gallery view">
-        <option value="">Dump view</option>
-        <option value="albums">Album view</option>
-        <option value="list">List view</option>
-      </select>
-      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
-        <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
+      <button id="view-switch" aria-controls="views" aria-expanded="false">
+        <span id="view-label">Dump view</span><span class="chevron" aria-hidden="true"></span>
+      </button>
+      <nav id="views" class="flyout" aria-label="Gallery view" hidden>
+        <button data-view=""><svg viewBox="0 0 24 24"><rect x="4" y="4" width="10" height="13" rx="2" transform="rotate(-14 9 10)"/><rect x="10" y="7" width="10" height="13" rx="2" transform="rotate(12 15 13)"/></svg>Dump view</button>
+        <button data-view="albums"><svg viewBox="0 0 24 24"><path d="M7 3h10M5 6h14"/><rect x="3" y="9" width="18" height="12" rx="2"/></svg>Album view</button>
+        <button data-view="list"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>List view</button>
+      </nav>
     </div>
     <header>
       <h1><a href="#" data-home>Zach &amp; Nono</a></h1>
-      <button id="manage" class="pill">Edit</button>
+      <div class="actions"><button id="manage" class="pill">Edit</button><button id="upload" class="pill">Upload</button></div>
     </header>
-    <nav id="years" class="rail" aria-label="Years"></nav>
+    <div id="month-trigger" class="filter-pair">
+      <button data-menu="months" aria-controls="months" aria-expanded="false">Months</button>
+      <button class="clear" data-clear="date" aria-label="Clear month" hidden>×</button>
+    </div>
+    <section id="months" class="flyout" aria-label="Filter by month">
+      <div class="calendar-head">
+        <button id="prev-year" aria-label="Previous year">‹</button>
+        <button id="calendar-year" aria-expanded="false" aria-controls="year-options"></button>
+        <button id="next-year" aria-label="Next year">›</button>
+      </div>
+      <div id="year-options" hidden></div>
+      <div id="month-grid"></div>
+      <button id="reset-month" data-filter="">Clear month</button>
+    </section>
     <nav id="categories" class="rail" aria-label="Categories"></nav>
     <div class="credit">© 2026 Zach &amp; Nono</div>
     <nav id="compact" aria-label="Filters">
       <button data-filter="random">Random</button>
-      <button data-menu="years" aria-expanded="false" aria-controls="years">Years</button>
-      <button data-menu="categories" aria-expanded="false" aria-controls="categories">Categories</button>
+      <div class="filter-pair"><button data-menu="months" aria-expanded="false" aria-controls="months">Months</button><button class="clear" data-clear="date" aria-label="Clear month" hidden>×</button></div>
+      <div class="filter-pair"><button data-menu="categories" aria-expanded="false" aria-controls="categories">Categories</button><button class="clear" data-clear="album" aria-label="Clear category" hidden>×</button></div>
     </nav>
     <div id="scrim" hidden></div>
     <section id="page" hidden tabindex="-1" aria-labelledby="page-title">
       <div class="pagebody">
         <a id="all-albums" href="#albums" hidden><span aria-hidden="true">←</span> All albums</a>
         <h2 id="page-title">Album view</h2>
+        <div id="search-area" hidden>
+          <div class="search-field">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+            <input id="photo-search" type="search" aria-label="Search photos by label, album, description or date" placeholder="Search photos, albums or dates" autocomplete="off" enterkeyhint="search" spellcheck="false">
+            <button id="clear-search" aria-label="Clear search" hidden>×</button>
+          </div>
+          <span id="found" role="status"></span>
+        </div>
+        <p id="no-results" hidden>No photos found. Try another word or date.</p>
         <div id="content"></div>
       </div>
     </section>

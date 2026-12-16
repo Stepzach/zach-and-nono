@@ -58,17 +58,17 @@ async function originals() {
 }
 
 // The heart site owns the originals. Cloud-specific updates never write to its albums.
-export function mergeArchive(albums, state, trash = false) {
+export function mergeArchive(albums, state) {
   const groups = new Map(), changes = new Map(state.photos.map(p => [p.id, p]));
   const group = name => {
     if (!groups.has(name)) groups.set(name, {name, photos:[]});
     return groups.get(name);
   };
   const include = (photo, category, change) => {
-    if (trash ? !(change?.deletedAt > state.cutoff) : change?.deletedAt) return;
+    if (change?.deletedAt) return;
     const name = change?.category ?? category;
     group(name).photos.push({
-      ...photo, category:name, caption:change?.caption ?? photo.caption ?? '',
+      ...photo, category:name, caption:change?.caption ?? '',
       year:Number(change?.year ?? photo.year ?? 2026),
       month:Number(change?.month ?? photo.month ?? originalMonths[photo.id] ?? 0),
       deletedAt: change?.deletedAt ? new Date(change.deletedAt).toISOString() : null
@@ -88,20 +88,12 @@ export function mergeArchive(albums, state, trash = false) {
   return [...groups.values()];
 }
 
-async function readState(trash) {
+export async function readArchive() {
   const [archive, response] = await Promise.all([originals(), send('/api/state')]);
   if (!response.ok) throw new Error('Could not update photos');
-  return mergeArchive(archive, await response.json(), trash);
+  return mergeArchive(archive, await response.json());
 }
-export function readArchive() { return readState(false); }
-export async function api(path, options) {
-  if (path === '/api/trash') {
-    const albums = await readState(true);
-    const photos = albums.flatMap(a => a.photos).sort((a,b)=>b.deletedAt.localeCompare(a.deletedAt));
-    return Response.json({photos});
-  }
-  return send(path, options);
-}
+export function api(path, options) { return send(path, options); }
 
 async function media(path) {
   for (const delay of [0, 850, 2500]) {

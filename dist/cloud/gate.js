@@ -22,8 +22,8 @@ export async function enter(login) {
                 fill="currentColor" stroke="none"/>
         </svg>
       </div>
-      <h1 id="gate-title">Zach &amp; Nono</h1>
-      <label for="gate-code">Enter the 6-digit code</label>
+      <h1 id="gate-title">Zach <em>&amp;</em> Nono</h1>
+      <label for="gate-code">Enter our six-digit code</label>
       <div class="gate-digits">
         <input id="gate-code" type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off"
                required aria-describedby="gate-message" spellcheck="false" autocapitalize="none" autofocus>

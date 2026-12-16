@@ -1,5 +1,4 @@
-import { api, setImage, monthNames, dateText } from './api.js?v=6';
-import { datesPanel } from './dates.js?v=6';
+import { api, setImage, monthNames, dateText } from './api.js?v=8';
 import { captureDate } from './capture.js';
 import { compressPhoto } from './compress.js';
 
@@ -32,7 +31,7 @@ function image(src, alt = '') {
   return img;
 }
 
-export function showManager({ albums, photo, onChange, onLock }) {
+export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
   if (document.querySelector('#photo-manager[open]')) return;
   const names = albums.map(a => a.name).sort((a, b) => a.localeCompare(b, 'en'));
   const library = albums.flatMap(a => a.photos.map(p => ({ ...p, category: a.name })));
@@ -48,13 +47,13 @@ export function showManager({ albums, photo, onChange, onLock }) {
   dlg.id = 'photo-manager';
   dlg.setAttribute('aria-labelledby', 'pm-title');
   const heading = element('div', 'pm-heading');
-  const title = element('h2', '', 'Manage photos');
+  const title = element('h2', '', 'Edit photos');
   title.id = 'pm-title';
   const close = button('×', () => dlg.close(), 'pm-cross');
   close.setAttribute('aria-label', 'Close');
   heading.append(title, close);
 
-  const tabs = element('div', 'pm-tabs');
+
   const body = element('div', 'pm-body');
   const footer = element('div', 'pm-footer');
   const status = element('p', 'pm-status');
@@ -67,7 +66,7 @@ export function showManager({ albums, photo, onChange, onLock }) {
   const actions = element('div', 'pm-actions');
   controls.append(signOut, actions);
   footer.append(progress, status, controls);
-  dlg.append(heading, tabs, body, footer);
+  dlg.append(heading, body, footer);
   document.body.append(dlg);
   dlg.addEventListener('keydown', event => event.stopPropagation());
   dlg.addEventListener('click', event => {
@@ -101,7 +100,7 @@ export function showManager({ albums, photo, onChange, onLock }) {
   function busy(value) {
     writing = value;
     close.disabled = signOut.disabled = value;
-    body.inert = actions.inert = tabs.inert = value;
+    body.inert = actions.inert = value;
     body.setAttribute('aria-busy', String(value));
     if (!value) progress.hidden = true;
   }
@@ -113,6 +112,7 @@ export function showManager({ albums, photo, onChange, onLock }) {
       headers['Content-Type'] = 'application/json';
       data = JSON.stringify(data);
     }
+    if (method==='DELETE') headers['X-Confirm-Delete']='permanent';
     const options = { method, headers, body: data, cache: 'no-store' };
     if (typeof AbortSignal.timeout === 'function') options.signal = AbortSignal.timeout(60000);
     const result = await api('/api/' + path, options);
@@ -147,7 +147,7 @@ export function showManager({ albums, photo, onChange, onLock }) {
     body.replaceChildren(panel);
     body.scrollTop = 0;
     actions.replaceChildren(...buttons);
-    for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.view === name));
+    title.textContent = name==='upload' ? 'Upload photos' : 'Edit photos';
   }
 
   function caption(value = '') {
@@ -155,7 +155,7 @@ export function showManager({ albums, photo, onChange, onLock }) {
     input.type = 'text';
     input.maxLength = 200;
     input.value = value;
-    input.placeholder = 'Add a label (optional)';
+    input.placeholder = 'Add a note (optional)';
     return input;
   }
 
@@ -204,7 +204,6 @@ export function showManager({ albums, photo, onChange, onLock }) {
     });
   }
 
-  // Keep the draft intact when switching between Upload, Edit and Bin.
   const upload = element('form', 'pm-stack');
   const picker = element('input');
   picker.type = 'file';
@@ -213,9 +212,9 @@ export function showManager({ albums, photo, onChange, onLock }) {
   picker.hidden = true;
   const pick = button('', () => picker.click(), 'pm-picker');
   const pickLabel = element('strong');
-  const hint = element('span', '', 'Drop photos here or select from your device.');
+  const hint = element('span', '', 'Or drop them here');
   pick.append(pickLabel, hint);
-  const message = element('p', 'pm-note', 'Photos are compressed on your device before upload.');
+  const message = element('p', 'pm-note', 'We’ll save smaller copies and keep your originals on your device.');
   const metadata = element('div', 'pm-stack');
   const readUpload = details(metadata);
   const rows = element('div', 'pm-rows');
@@ -285,7 +284,7 @@ export function showManager({ albums, photo, onChange, onLock }) {
       const preview = element('div', 'pm-preview');
       const text = element('div', 'pm-row-text');
       const info = element('span', 'pm-note', file.name);
-      row.input.setAttribute('aria-label', 'Label for ' + file.name);
+      row.input.setAttribute('aria-label', 'Note for ' + file.name);
       const discard = button('×', () => remove(row), 'pm-cross');
       discard.setAttribute('aria-label', 'Remove ' + file.name);
       text.append(row.input, info);
@@ -366,7 +365,8 @@ export function showManager({ albums, photo, onChange, onLock }) {
     const preview = image(item.src, item.alt || item.caption);
     preview.className = 'pm-edit-preview';
     const input = caption(item.caption);
-    form.append(preview, field('Label', input));
+    if (!photo) form.append(button('← All photos',browse,'pm-link'));
+    form.append(preview, field('Note', input));
     const read = details(form, item);
     const path = 'photos/' + encodeURIComponent(item.id);
     const submit = button('Save', () => form.requestSubmit(), 'pm-primary');
@@ -376,10 +376,10 @@ export function showManager({ albums, photo, onChange, onLock }) {
     };
     const erase = button('Delete', () => {
       const confirmation = element('div', 'pm-stack');
-      confirmation.append(preview, element('h3', '', 'Move this photo to the bin?'),
-        element('p', 'pm-note', 'This removes it from the gallery for everyone. You can restore it for 30 days.'));
+      confirmation.append(preview, element('h3', '', 'Delete this photo?'),
+        element('p', 'pm-note', 'This removes it from the gallery for everyone. You can’t undo this.'));
       const cancel = button('Cancel', () => {
-        form.prepend(preview);
+        form.insertBefore(preview,input.parentNode);
         show('edit', form, erase, submit);
         erase.focus();
       }, 'pm-link');
@@ -394,7 +394,7 @@ export function showManager({ albums, photo, onChange, onLock }) {
     const panel = element('div', 'pm-stack');
     const search = element('input');
     search.type = 'search';
-    search.placeholder = 'Search by label, year or category';
+    search.placeholder = 'Search notes, dates and albums';
     search.setAttribute('aria-label', search.placeholder);
     const grid = element('div', 'pm-grid');
     const empty = element('p', 'pm-note', 'No photos found.');
@@ -416,65 +416,10 @@ export function showManager({ albums, photo, onChange, onLock }) {
     show('edit', panel);
   }
 
-  async function trash() {
-    const panel = element('div', 'pm-stack');
-    panel.append(element('p', 'pm-note', 'You can restore deleted photos for 30 days.'));
-    show('trash', panel);
-    announce('Loading…');
-    try {
-      const { photos } = await (await request('trash')).json();
-      if (closed || !panel.isConnected) return;
-      announce(photos.length ? '' : 'The bin is empty.');
-      for (const p of photos) {
-        const row = element('div', 'pm-row');
-        const text = element('div', 'pm-row-text');
-        const days = Math.max(0, Math.ceil(30 - (Date.now() - Date.parse(p.deletedAt)) / 86400000));
-        const remaining = days === 1 ? '1 day left' : days + ' days left';
-        text.append(element('strong', '', p.caption || p.category), element('span', 'pm-note', dateText(p) + ' · ' + remaining));
-        const restore = button('Restore', () => save('photos/' + encodeURIComponent(p.id) + '/restore', 'POST'), 'pm-link');
-        row.append(image(p.src), text, restore);
-        panel.append(row);
-      }
-    } catch (error) {
-      if (panel.isConnected) announce(error.message, true);
-    }
-  }
-
-  async function saveDates(path, method, data) {
-    if (writing || closed) return;
-    busy(true);
-    announce('Saving dates…');
-    try {
-      const result = await request(path, method, data);
-      changed = true;
-      const { saved } = await result.json();
-      if (saved !== data.ids.length) { finish(); return; }
-      const ids = new Set(data.ids);
-      for (const item of library) {
-        if (ids.has(item.id)) { item.month=data.month; item.year=data.year; }
-      }
-      dates();
-      announce(dateText(data) + ' saved for ' + saved + (saved === 1 ? ' photo.' : ' photos.'));
-    } catch (error) { announce(error.message, true); }
-    finally { busy(false); }
-  }
-  function dates() {
-    datesPanel({library,show,save:saveDates,announce,button,element});
-  }
-  const sections = [
-    ['upload', 'Upload', () => show('upload', upload, send)],
-    ['edit', 'Photos', browse],
-    ['dates', 'Dates', dates],
-    ['trash', 'Bin', trash]
-  ];
-  for (const [name, label, action] of sections) {
-    const tab = button(label, action);
-    tab.dataset.view = name;
-    tabs.append(tab);
-  }
   updateUpload();
   if (photo) edit(library.find(p => p.id === photo.id) || photo);
-  else show('upload', upload, send);
+  else if(mode==='upload') show('upload', upload, send);
+  else browse();
   dlg.showModal();
-  if (!photo) pick.focus({ preventScroll: true });
+  if (mode==='upload') pick.focus({preventScroll:true});
 }
