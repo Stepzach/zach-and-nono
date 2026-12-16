@@ -41,7 +41,7 @@ gallery-theme{display:block;flex:none}
 #archive-gate label{color:inherit;margin:28px 0 14px;font-size:16px;font-weight:300}
 #archive-gate .gate-slots span{background:var(--quiet);border:0;border-radius:12px}
 @media(forced-colors:active){#archive-gate .gate-slots span{border:1px solid ButtonText}}
-#archive-gate .gate-digits:focus-within .current{background:var(--surface);box-shadow:0 0 0 1.5px var(--accent)}
+#archive-gate .gate-digits:focus-within .current{background:var(--surface);box-shadow:0 0 0 1.5px var(--muted)}
 #archive-gate [data-state=wrong] .gate-slots span{box-shadow:0 0 0 1px var(--red)}
 #archive-gate #gate-message{color:var(--red);min-height:2.8em}
 #archive-gate [data-state=pending] #gate-message{color:var(--ink)}
@@ -156,7 +156,7 @@ header h1{grid-area:title;color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 va
 .list-view .grid img{margin:0;border-radius:6px}
 #search-area{position:relative;display:flex;align-items:center;gap:12px;margin:0 auto 22px;max-width:600px}
 .search-field{display:flex;align-items:center;border-radius:14px;background:var(--quiet);padding:0 14px;gap:12px;min-width:0;flex:1}
-.search-field:focus-within{box-shadow:0 0 0 1px var(--accent)}
+.search-field:focus-within{box-shadow:0 0 0 1px var(--muted)}
 .search-field svg{width:20px;height:20px;flex:none;stroke:currentColor;stroke-width:1.6;fill:none}
 #photo-search{flex:1;background:none;color:inherit;min-width:0;border:0;outline:0;font:300 16px/1.3 var(--label);height:46px;appearance:none}
 #photo-search::placeholder{color:var(--muted)}
@@ -204,7 +204,7 @@ header h1{grid-area:title;color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 va
 #photo-manager h3{font-weight:500}
 #photo-manager .pm-body{flex:1}
 #photo-manager .pm-picker{background:var(--card);border-color:var(--muted)}
-#photo-manager .pm-picker:enabled:hover,#photo-manager .pm-picker.pm-drag{background:var(--quiet);border-color:var(--accent)}
+#photo-manager .pm-picker:enabled:hover,#photo-manager .pm-picker.pm-drag{background:var(--quiet);border-color:var(--ink)}
 #photo-manager .pm-picker strong{font:500 23px var(--title-font)}
 #photo-manager :is(.pm-note,.pm-picker span,.pm-status,.pm-capture,.pm-field,.pm-link){font:300 15px/1.4 var(--label);color:var(--muted)}
 #photo-manager .pm-link:hover{color:var(--ink)}
