@@ -5,7 +5,7 @@ const windowMs = 600000;
 const schema = [
   'CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS attempts (scope TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, uploaded INTEGER DEFAULT 0, caption TEXT, category TEXT, year INTEGER, width INTEGER, height INTEGER, createdAt INTEGER, deletedAt INTEGER)',
+  'CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, uploaded INTEGER DEFAULT 0, caption TEXT, category TEXT, year INTEGER, month INTEGER, width INTEGER, height INTEGER, createdAt INTEGER, deletedAt INTEGER)',
   'CREATE INDEX IF NOT EXISTS bin ON photos(deletedAt)'
 ];
 let ready = false;
@@ -23,7 +23,7 @@ async function hash(text) {
 async function smallJSON(req) {
   if (!/^application\/json\b/i.test(req.headers.get('content-type') || '')) return null;
   const text = await req.text();
-  if (text.length > 4096) return null;
+  if (text.length > 24576) return null;
   try { return JSON.parse(text); } catch { return null; }
 }
 async function signIn(req, env, now) {
@@ -56,7 +56,29 @@ function fields(input) {
   const caption = input.caption.trim();
   const category = input.category.trim();
   if (caption.length > 200 || !category || category.length > 60 || !/^[1-9]\d{3}$/.test(String(input.year))) return null;
-  return [caption, category, Number(input.year)];
+  const m = Number(input.month ?? 0);
+  if (!Number.isInteger(m) || m < 0 || m > 12) return null;
+  return [caption, category, Number(input.year), m];
+}
+
+async function saveDates(req, db) {
+  const data = await smallJSON(req);
+  const updates = data?.updates ?? (Array.isArray(data?.ids) ?
+    data.ids.map(id => ({id, month:data.month, year:data.year})) : []);
+  if (!Array.isArray(updates) || updates.length === 0 || updates.length > 200 ||
+      updates.some(p => typeof p?.id !== 'string' || !/^([a-f0-9]{16}|[a-f0-9]{32})$/.test(p.id) ||
+        !Number.isInteger(p.month) || p.month < 1 || p.month > 12 ||
+        !Number.isInteger(p.year) || p.year < 1000 || p.year > 9999)) return invalid();
+  // One atomic statement for a mixed batch. Never resurrect deleted photos or
+  // overwrite captions and categories when all that's changing is a date.
+  const result = await db.prepare(
+    "INSERT INTO photos(id,year,month) " +
+    "SELECT json_extract(value,'$.id'),json_extract(value,'$.year'),json_extract(value,'$.month') " +
+    "FROM json_each(?) WHERE length(json_extract(value,'$.id'))=16 OR " +
+    "EXISTS(SELECT 1 FROM photos WHERE id=json_extract(value,'$.id') AND uploaded=1) " +
+    "ON CONFLICT(id) DO UPDATE SET year=excluded.year,month=excluded.month WHERE photos.deletedAt IS NULL"
+  ).bind(JSON.stringify(updates)).run();
+  return json({saved:result.meta.changes});
 }
 // Inspect the image data instead of trusting the filename or the browser's MIME field.
 function format(b) {
@@ -88,7 +110,7 @@ async function upload(req, env, now) {
       await env.PHOTOS.put(name, bytes.buffer);
       stored.push(name);
     }
-    await env.DB.prepare('INSERT INTO photos(id,uploaded,caption,category,year,width,height,createdAt) VALUES(?,1,?,?,?,?,?,?)')
+    await env.DB.prepare('INSERT INTO photos(id,uploaded,caption,category,year,month,width,height,createdAt) VALUES(?,1,?,?,?,?,?,?,?)')
       .bind(id, ...meta, width, height, now).run();
   } catch {
     await Promise.allSettled(stored.map(name => env.PHOTOS.delete(name)));
@@ -113,12 +135,17 @@ async function route(req, env, ctx) {
   if (method === 'OPTIONS') return new Response(null, {status: 204});
   if (!configured) return fail(503, 'Gallery temporarily unavailable.');
   if (method !== 'GET' && req.headers.get('X-Gallery') !== '1') return denied();
-  if (Number(req.headers.get('content-length')) > (path === '/api/photos' ? 1650000 : 4096)) return fail(413, 'Request too large.');
+  if (Number(req.headers.get('content-length')) > (path === '/api/photos' ? 1650000 : 24576)) return fail(413, 'Request too large.');
   const login = path === '/api/session' && method === 'POST';
   const auth = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.get('Authorization') || '');
   if (!login && !auth) return denied();
   if (!ready) {
     await db.batch(schema.map(sql => db.prepare(sql)));
+    const hasMonth = async () => (await db.prepare('PRAGMA table_info(photos)').all()).results.some(c => c.name === 'month');
+    if (!await hasMonth()) {
+      try { await db.prepare('ALTER TABLE photos ADD COLUMN month INTEGER').run(); }
+      catch (e) { if (!await hasMonth()) throw e; }
+    }
     ready = true;
   }
   if (login) return signIn(req, env, now);
@@ -135,6 +162,7 @@ async function route(req, env, ctx) {
     ctx.waitUntil(cleanup(env, cutoff));
     return json({photos:rows.results, cutoff});
   }
+  if (path === '/api/dates' && method === 'PATCH') return saveDates(req, db);
   if (path === '/api/photos' && method === 'POST') return upload(req, env, now);
   const media = /^\/api\/media\/([a-f0-9]{32})\/(thumb|full)$/.exec(path);
   if (media && method === 'GET') {
@@ -160,8 +188,8 @@ async function route(req, env, ctx) {
     const meta = fields(await smallJSON(req));
     if (!meta) return invalid();
     op = id.length === 16
-      ? db.prepare('INSERT INTO photos(id,caption,category,year) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET caption=excluded.caption,category=excluded.category,year=excluded.year WHERE photos.deletedAt IS NULL').bind(id, ...meta)
-      : db.prepare('UPDATE photos SET caption=?,category=?,year=? WHERE id=? AND deletedAt IS NULL').bind(...meta, id);
+      ? db.prepare('INSERT INTO photos(id,caption,category,year,month) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET caption=excluded.caption,category=excluded.category,year=excluded.year,month=excluded.month WHERE photos.deletedAt IS NULL').bind(id, ...meta)
+      : db.prepare('UPDATE photos SET caption=?,category=?,year=?,month=? WHERE id=? AND deletedAt IS NULL').bind(...meta, id);
   } else return missing();
   const result = await op.run();
   return result.meta.changes ? json({ok:true}) : missing();

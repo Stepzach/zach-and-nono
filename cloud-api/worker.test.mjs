@@ -283,3 +283,26 @@ test('failed second upload removes the partial file and adds no catalogue entry'
   assert.equal(env.PHOTOS.entries.size, 0);
   assert.deepEqual(await photos(call), []);
 });
+
+test('bulk dating migrates an existing database and preserves other changes', async t => {
+  const {request,login,env}=fixture(t);
+  env.DB.prepare('CREATE TABLE photos (id TEXT PRIMARY KEY, uploaded INTEGER DEFAULT 0, caption TEXT, category TEXT, year INTEGER, width INTEGER, height INTEGER, createdAt INTEGER, deletedAt INTEGER)').run();
+  const call=await login();
+  const {id}=await (await expectOK(await call('POST','photos',multipart({...details,month:5})))).json();
+  await checkPhoto(call,id,{month:5});
+  const batch={ids:[id,ORIGINAL],month:9,year:2025};
+  assert.equal((await request('PATCH','dates',batch)).status,401);
+  assert.equal((await call('PATCH','dates',{...batch,month:13})).status,400);
+  assert.equal((await expectOK(await call('PATCH','dates',batch))).status,200);
+  await checkPhoto(call,id,{...details,month:9,year:2025});
+  await checkPhoto(call,ORIGINAL,{month:9,year:2025});
+  await expectOK(await call('DELETE','photos/'+ORIGINAL));
+  const updates=[{id,month:6,year:2026},{id:ORIGINAL,month:8,year:2026},{id:'a'.repeat(32),month:4,year:2026}];
+  const saved=await (await expectOK(await call('PATCH','dates',{updates}))).json();
+  assert.equal(saved.saved,1);
+  await expectOK(await call('POST','photos/'+ORIGINAL+'/restore'));
+  await checkPhoto(call,ORIGINAL,{month:9,year:2025});
+  await checkPhoto(call,id,{month:6,year:2026});
+  await expectOK(await call('PATCH','photos/'+id,{...details,month:11}));
+  await checkPhoto(call,id,{month:11,year:2026});
+});
