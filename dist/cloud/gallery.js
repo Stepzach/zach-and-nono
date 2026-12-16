@@ -108,7 +108,6 @@ function mount(archive, edited = false) {
   for (const a of archive) {
     for (const photo of a.photos) {
       photo.year = Number(photo.year || a.year || 2026);
-      photo.recent = photo.recent ?? (!!photo.sourceSha256 || !initial.includes(photo.id));
       photo.caption ||= '';
       photo.alt ||= notes[photo.id] || photo.caption || a.name;
     }
@@ -286,13 +285,11 @@ function mount(archive, edited = false) {
       randomSet=[];
       while(randomSet.length<5 && pool.length)randomSet.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
       selection=randomSet;
-    }else if(value==='new') selection=photos.filter(p=>p.recent);
-    else if(slugs.includes(value)) selection=photos.filter(p=>slugs[p.album]===value);
+    }else if(slugs.includes(value)) selection=photos.filter(p=>slugs[p.album]===value);
     else if(value) selection=photos.filter(p=>String(p.year)===value);
     else selection=photos;
     markFilter();layout();
     el('status').textContent=countPhotos(selection.length);
-    el('new').setAttribute('aria-label',filter==='new'?'Show all photos':'View new photos');
   }
   function positionPhoto(){
     if(!active)return;
@@ -493,7 +490,7 @@ function mount(archive, edited = false) {
       page.scrollTop=before==='grid'&&view==='albums'?albumScroll:0;
       page.focus({preventScroll:true});
     }else{
-      choose(['new','random',...slugs,...years.map(String)].includes(key)?key:'');
+      choose(['random',...slugs,...years.map(String)].includes(key)?key:'');
     }
   }
   function go(key){

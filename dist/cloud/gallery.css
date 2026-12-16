@@ -35,7 +35,7 @@ body.viewing .drift,body.reading .drift{animation-play-state:paused}
 .intro{position:absolute;z-index:2;left:50%;top:50%;transform:translate(-50%,-50%);max-width:min(70vw,590px);font-size:clamp(17px,1.37vw,22px);font-weight:bold;line-height:1.85;letter-spacing:.02em;pointer-events:none;text-shadow:0 1px 4px #000,0 1px 14px #000,0 0 24px #000c;animation:greet 5.4s ease both}
 .intro p{margin:0 0 .48em}.intro p:last-child{margin:0}
 @keyframes greet{0%,11%,100%{opacity:0}25%,73%{opacity:1}}
-header,#new,.rail,.credit,#compact{position:fixed;z-index:5;user-select:none}
+header,.rail,.credit,#compact{position:fixed;z-index:5;user-select:none}
 header{right:var(--edge);top:var(--top);text-align:right;pointer-events:none}
 header a,header button{pointer-events:auto}
 h1{font-size:var(--title);font-weight:700;color:rgba(230,240,255,.82);letter-spacing:.05em;margin:0;text-shadow:0 2px 10px #0004}
@@ -67,7 +67,7 @@ body.viewing:not(.reading) #photos{filter:brightness(.27);transition:filter .5s}
 .grid{overflow-wrap:anywhere}.grid button{min-width:0}
 body.viewing:not(.reading) #viewer{background:rgba(0,0,0,.67)}
 body.reading #page{display:block}
-body.reading :is(.rail,#compact,#new,.credit){display:none}
+body.reading :is(.rail,#compact,.credit){display:none}
 body.reading header{z-index:21}
 #page{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;scrollbar-width:thin;outline:none;overscroll-behavior:contain;animation:appear .35s both}
 #page:before,#page:after{content:"";position:fixed;left:0;right:0;height:calc(var(--top) + 88px);top:0;background:linear-gradient(var(--bg) 68%,transparent);pointer-events:none;z-index:1}
@@ -82,7 +82,6 @@ body.reading header{z-index:21}
 }
 @media (max-width:919px),(max-height:559px){
   :root{--edge:clamp(15px,2.4vw,30px);--top:max(18px,env(safe-area-inset-top));--bottom:max(14px,env(safe-area-inset-bottom));--size:17px;--title:18px}
-  #new{display:none}
   #caption{margin-top:12px;max-height:14dvh}
   #edit{top:max(14px,env(safe-area-inset-top))}
   .credit,.rail{display:none}
@@ -100,8 +99,7 @@ body.reading header{z-index:21}
 @media(max-width:600px){
   :root{--title:16px}
   #compact{padding:5px;gap:4px}
-  #compact button{font-size:clamp(11px,3.15vw,14px);min-height:40px}
-  #compact button:last-of-type{flex:1.45} #compact button:first-child{flex:.72} #compact button:nth-child(3){flex:.82} #compact button:nth-child(2){flex:1.1}
+  #compact button{font-size:clamp(13px,3.6vw,15px);min-height:40px}
   #years{right:calc(var(--edge) + 15%)}
   .intro{width:47%;font-size:17px}
   #caption{font-size:15px}
@@ -166,7 +164,6 @@ body.reading header{z-index:21}
 #view-switch option{background:#252628;color:#eceff5}
 #manage{margin-top:8px;padding:0 15px;min-height:30px;font-size:13px;letter-spacing:.01em;color:#ebeff7}
 #view-switch:hover,#manage:hover{background:#303135;border-color:#ffffff46}
-#new{bottom:var(--bottom);right:var(--edge)}
 body.reading #page:after{display:none}
 #page.list-view .pagebody{max-width:1600px;padding:max(116px,calc(var(--top) + 90px)) var(--edge) max(32px,var(--bottom))}
 .list-view .grid{grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:clamp(5px,.65vw,11px)}
