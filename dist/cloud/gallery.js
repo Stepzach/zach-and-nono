@@ -1,9 +1,16 @@
-import { categoryNames, albumCovers } from './categories.js?v=10';
+import { categoryNames, albumCovers } from './categories.js?v=12';
 import { originalPosition } from './months.js?v=6';
 import { enter } from './gate.js?v=11';
-import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=10';
-import { showManager } from './manage.js?v=10';
+import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=12';
+import { showManager } from './manage.js?v=12';
 
+// Only keyboard navigation needs a focus ring. A tap can also move focus in a dialog.
+document.addEventListener('pointerdown',event=>{
+  document.documentElement.toggleAttribute('data-touch',event.pointerType!=='mouse');
+},true);
+document.addEventListener('keydown',event=>{
+  if(event.key==='Tab' || event.key.startsWith('Arrow'))document.documentElement.removeAttribute('data-touch');
+},true);
 const template = document.getElementById('gallery');
 let controller;
 function mount(archive, edited = false, query = '') {
@@ -126,8 +133,7 @@ function mount(archive, edited = false, query = '') {
   const knownSlugs = ['london','food','goofy','us','beautiful','outfits','paris','holidays'];
   const slugs = archive.map(a => knownSlugs[originalIndex(a)] || 'album-' + encodeURIComponent(a.name));
   const title = i => archive[i].name.replace("'",'’');
-  const label = i => archive[i].name==='Food with Nono' ? 'Food' : title(i);
-  const order = () => archive.map((a,i)=>i).sort((a,b)=>label(a).localeCompare(label(b),'en'));
+  const order = () => archive.map((a,i)=>i).sort((a,b)=>title(a).localeCompare(title(b),'en'));
   // Index each photo once, but use every membership for browsing and filtering.
   const photos = archive.flatMap((a,album) => a.photos.filter(p=>p.category===a.name).map(p=>({...p,album})));
   const inAlbum = (p,slug) => p.categories.includes(archive[slugs.indexOf(slug)]?.name);
@@ -310,7 +316,7 @@ function mount(archive, edited = false, query = '') {
     renderCalendar();
     renderMonths();
     categoryNav.replaceChildren(filterButton('random','Random'),
-      ...order().map(i=>filterPair(slugs[i],label(i),'album')));
+      ...order().map(i=>filterPair(slugs[i],title(i),'album')));
     for(const f of fields)f.node.setAttribute('aria-label',caption(f.p)+' — '+f.p.alt);
     markFilter();
   }
@@ -439,7 +445,6 @@ function mount(archive, edited = false, query = '') {
   });
   function closeMenu(){
     closeViews();
-    closeRailYears();
     el('months').classList.remove('open');
     all('.rail.open').forEach(n=>n.classList.remove('open'));
     all('[data-menu]').forEach(n=>n.setAttribute('aria-expanded','false'));
@@ -459,10 +464,24 @@ function mount(archive, edited = false, query = '') {
   }
   all('[data-menu]').forEach(b=>b.onclick=()=>toggleMenu(b.dataset.menu,b));
   el('scrim').onclick=closeMenu;
+  const actions=el('gallery-actions'), actionToggle=el('toggle-actions');
+  let actionsOpen=false;
+  function setActions(open){
+    actionsOpen=compact.matches && open;
+    actionToggle.setAttribute('aria-expanded',String(actionsOpen));
+    actions.inert=compact.matches && !actionsOpen;
+    header.classList.toggle('actions-open',actionsOpen);
+  }
+  setActions(false);
+  actionToggle.onclick=()=>{
+    closeMenu();
+    stopIntro();
+    setActions(!actionsOpen);
+  };
   function manage(mode='edit'){
     closeMenu();
     stopIntro();
-    showManager({ albums:archive, mode, onLock:lock, onChange:async () => {
+    showManager({ albums:archive, mode, onChange:async () => {
       closePhoto(false);
       const scroll = page.scrollTop;
       document.body.inert = true;
@@ -483,8 +502,8 @@ function mount(archive, edited = false, query = '') {
     if(document.querySelector('dialog[open]')||e.target===switcher)return;
     if(e.key==='Escape'){
       if(active)closePhoto();
-      else if(!yearMenu.hidden){closeRailYears();yearButton.focus()}
       else if(document.querySelector('.open'))closeMenu();
+      else if(actionsOpen){setActions(false);actionToggle.focus({preventScroll:true})}
       else go(view==='grid'?'albums':'');
       return;
     }
@@ -538,7 +557,7 @@ function mount(archive, edited = false, query = '') {
   let results=chronological;
   const normalise=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
     .replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-  const index=chronological.map(p=>normalise([p.caption,p.alt,p.categories.join(' '),label(p.album),dateText(p),
+  const index=chronological.map(p=>normalise([p.caption,p.alt,p.categories.join(' '),dateText(p),
     p.month?monthKey(p.year,p.month):'',p.source?.split('/').pop()].join(' ')));
   function findPhotos(){
     const text=normalise(search.value);
@@ -619,21 +638,18 @@ function mount(archive, edited = false, query = '') {
   switcher.onkeydown=views.onkeydown=menuKeys;
   for(const type of ['pointerdown','focusin'])document.addEventListener(type,e=>{
     if(!views.hidden&&!e.target.closest('.view-switch'))closeViews();
-    if(!yearMenu.hidden&&!e.target.closest('#rail-year,#rail-years'))closeRailYears();
     if(type==='focusin'&&!e.target.closest('#months,[data-menu],.rail')&&el('months').classList.contains('open'))closeMenu();
   },{signal});
   // The desktop rail and compact calendar share the same month keys and filters.
-  const yearButton=el('rail-year'), yearMenu=el('rail-years');
-  const availableYears=[...new Set([...years,new Date().getFullYear()])].sort((a,b)=>b-a);
+  const railPrev=el('rail-prev'), railNext=el('rail-next');
+  const availableYears=[...new Set([...years,new Date().getFullYear()])].sort((a,b)=>a-b);
   let railYear;
-  function closeRailYears(){
-    yearMenu.hidden=true;
-    yearButton.setAttribute('aria-expanded','false');
-  }
   function renderMonths(){
     railYear=calendarYear;
-    yearButton.textContent=String(railYear);
-    yearButton.disabled=availableYears.length<2;
+    el('rail-year').textContent=String(railYear);
+    railPrev.hidden=railNext.hidden=availableYears.length<2;
+    railPrev.disabled=railYear<=availableYears[0];
+    railNext.disabled=railYear>=availableYears[availableYears.length-1];
     const rows=monthNames.map((name,i)=>{
       const key=monthKey(railYear,i+1);
       const row=filterPair(key,name,'date');
@@ -646,34 +662,19 @@ function mount(archive, edited = false, query = '') {
     if(monthKeys.has(undated))rows.push(filterPair(undated,'Undated','date'));
     el('month-list').replaceChildren(...rows);
   }
-  yearButton.onclick=()=>{
-    const open=yearMenu.hidden;
-    closeMenu();
-    if(!open)return;
-    yearMenu.replaceChildren(...availableYears.map(y=>{
-      const b=make('button',String(y));
-      b.setAttribute('aria-current',String(y===railYear));
-      b.onclick=()=>{
-        closeRailYears();
-        yearButton.focus();
-        if(y===railYear)return;
-        calendarYear=y;
-        renderMonths();
-        renderCalendar();
-        if(dateFilter)go(albumFilter);
-        else markFilter();
-      };
-      return b;
-    }));
-    yearMenu.hidden=false;
-    yearButton.setAttribute('aria-expanded','true');
-  };
+  function moveRailYear(step){
+    const next=availableYears[availableYears.indexOf(railYear)+step];
+    if(next===undefined)return;
+    calendarYear=next;
+    renderMonths();
+    renderCalendar();
+    if(dateFilter)go(albumFilter);
+    else markFilter();
+  }
+  railPrev.onclick=()=>moveRailYear(-1);
+  railNext.onclick=()=>moveRailYear(1);
   function renderCalendar(){
-    const year=el('calendar-year');
-    year.textContent=String(calendarYear);
-    year.setAttribute('aria-expanded','false');
-    el('year-options').hidden=true;
-    el('month-grid').hidden=false;
+    el('calendar-year').textContent=String(calendarYear);
     el('prev-year').disabled=calendarYear<=1000;
     el('next-year').disabled=calendarYear>=9999;
     const cells=monthNames.map((name,i)=>{
@@ -690,20 +691,6 @@ function mount(archive, edited = false, query = '') {
   }
   el('prev-year').onclick=()=>{calendarYear--;renderCalendar()};
   el('next-year').onclick=()=>{calendarYear++;renderCalendar()};
-  el('calendar-year').onclick=()=>{
-    const list=el('year-options');
-    if(!list.hidden){renderCalendar();return}
-    const choices=[...new Set([...availableYears,calendarYear])].sort((a,b)=>b-a);
-    list.replaceChildren(...choices.map(y=>{
-      const b=make('button',String(y));
-      b.setAttribute('aria-current',String(calendarYear===y));
-      b.onclick=()=>{calendarYear=y;renderCalendar();el('calendar-year').focus()};
-      return b;
-    }));
-    el('calendar-year').setAttribute('aria-expanded','true');
-    el('month-grid').hidden=true;
-    list.hidden=false;
-  };
   let albumScroll=0;
   function refresh(){
     closePhoto(false);closeMenu();
@@ -775,6 +762,7 @@ function mount(archive, edited = false, query = '') {
     cancelAnimationFrame(restore);
   },{once:true});
   compact.addEventListener('change',()=>{
+    setActions(false);
     closeMenu();
     calendarYear=railYear;
     renderCalendar();

@@ -1,6 +1,8 @@
 /* Native modal. The sheet uses the same graphite surface and blue-grey ink as the cloud. */
 #photo-manager {
   --pm-ink: #f1f5fb;
+  --pm-preview-height: min(20vh, 170px);
+  --pm-preview-height: clamp(84px, 20dvh, 170px);
   --pm-muted: #b5bfcd;
   --pm-line: #ffffff1f;
   --pm-red: #ffa599;
@@ -45,11 +47,10 @@
   touch-action: manipulation;
   transition: color .2s, background-color .2s;
 }
-#photo-manager :focus-visible { outline: 2px solid #dbeaff; outline-offset: 2px }
+#photo-manager :focus-visible { outline: 2px solid var(--pm-muted); outline-offset: 2px }
 #photo-manager :disabled,
 #photo-manager .pm-actions[inert] { opacity: .55; cursor: default }
 #photo-manager .pm-heading,
-#photo-manager .pm-controls,
 #photo-manager .pm-actions,
 #photo-manager .pm-tabs,
 #photo-manager .pm-row {
@@ -58,7 +59,7 @@
   gap: 12px;
 }
 #photo-manager .pm-heading,
-#photo-manager .pm-controls { justify-content: space-between }
+#photo-manager .pm-actions { justify-content: space-between }
 #photo-manager .pm-heading {
   flex: none;
   padding: 14px calc(var(--pm-pad) - 11px) 7px var(--pm-pad);
@@ -182,11 +183,38 @@
 }
 #photo-manager .pm-row-text strong { font-size: 15px }
 #photo-manager .pm-row .pm-cross { margin-right: -10px; font-size: 22px }
+#photo-manager .pm-edit {
+  gap: clamp(10px, 1.8dvh, 16px);
+}
+#photo-manager .pm-preview-wrap {
+  position: relative;
+  justify-self: center;
+  width: calc(var(--pm-ratio,1) * var(--pm-preview-height));
+  max-width: calc(100% - 54px);
+  margin-top: 9px;
+}
+#photo-manager .pm-back {
+  position: absolute;
+  top: -7px;
+  left: -26px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--pm-ink);
+  background: var(--surface);
+  border-radius: 50%;
+  box-shadow: var(--shade);
+}
+#photo-manager .pm-back:hover { background: var(--quiet) }
 #photo-manager .pm-edit-preview {
   display: block;
   margin-inline: auto;
   max-width: 100%;
-  max-height: min(31vh, 235px);
+  width: auto;
+  height: auto;
+  max-height: min(20vh, 170px);
+  max-height: var(--pm-preview-height);
   border-radius: 9px;
   object-fit: contain;
 }
@@ -207,6 +235,10 @@
   padding: 12px var(--pm-pad) max(16px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--pm-line);
 }
+#photo-manager .pm-actions .pm-primary:only-child { margin-left: auto }
+#photo-manager .pm-actions .pm-primary { min-width: 104px }
+#photo-manager .pm-actions .pm-delete { padding-inline: 12px; margin-left: -12px }
+#photo-manager .pm-footer:has(.pm-status:empty):has(.pm-primary:only-child[hidden]) { display: none }
 #photo-manager .pm-status:not(:empty) { margin: 2px 0 9px; max-height: 72px; overflow-y: auto }
 #photo-manager progress { accent-color: #d7e7ff; width: 100%; height: 6px; border: none }
 #photo-manager .pm-link { color: #c5d4e7 }
@@ -227,7 +259,7 @@
   #photo-manager .pm-cross:hover { background: #ffffff12; color: #fff }
   #photo-manager .pm-primary:enabled:hover { background: #fff }
   #photo-manager .pm-danger:hover { background: #ffc5bb }
-  #photo-manager .pm-grid button:hover { outline: 2px solid #dbeaff; outline-offset: 1px }
+  #photo-manager .pm-grid button:hover { outline: 2px solid var(--pm-muted); outline-offset: 1px }
 }
 @media (max-width: 570px) {
   #photo-manager {
@@ -240,8 +272,7 @@
     border-radius: 19px 19px 0 0;
   }
   #photo-manager .pm-heading { padding-top: 11px }
-  #photo-manager .pm-controls, #photo-manager .pm-actions { flex-wrap: wrap; gap: 10px }
-  #photo-manager .pm-actions { margin-left: auto }
+  #photo-manager .pm-actions { flex-wrap: wrap; gap: 10px }
   #photo-manager .pm-row { gap: 8px }
   #photo-manager .pm-primary { padding-inline: 14px }
 }

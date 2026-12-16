@@ -1,6 +1,6 @@
 // Canonical album names. Stable image IDs keep these choices independent of display order.
 export const categoryNames = [
-  'London', 'Food with Nono', 'Goofy Nono', 'Together',
+  'London', 'Food', 'Goofy Nono', 'Together',
   'My Beautiful Nono', 'Outfits', 'Paris', 'Holidays'
 ];
 const [london, food, goofy, together, beautiful, outfits, paris, holidays] = categoryNames;
@@ -17,6 +17,7 @@ export const albumCovers = new Map([
 ]);
 
 const names = new Map(categoryNames.map(name => [name.toLowerCase(), name]));
+names.set('food with nono', food);
 names.set('exploring london with nono', london);
 names.set('exploring london', london);
 names.set('exploring paris with nono', paris);

@@ -1,5 +1,5 @@
-import { api, setImage, monthNames, dateText } from './api.js?v=10';
-import { canonicalCategory } from './categories.js?v=10';
+import { api, setImage, monthNames, dateText } from './api.js?v=12';
+import { canonicalCategory } from './categories.js?v=12';
 import { captureDate } from './capture.js';
 import { compressPhoto } from './compress.js';
 
@@ -32,7 +32,7 @@ function image(src, alt = '') {
   return img;
 }
 
-export function showManager({ albums, mode='edit', onChange, onLock }) {
+export function showManager({ albums, mode='edit', onChange }) {
   if (document.querySelector('#photo-manager[open]')) return;
   const keyFor = name => name.trim().replace(/\s+/g,' ').replace(/’/g,"'").toLowerCase();
   const names = [...new Set(albums.map(a => canonicalCategory(a.name)).filter(Boolean))]
@@ -49,6 +49,7 @@ export function showManager({ albums, mode='edit', onChange, onLock }) {
 
   const dlg = element('dialog');
   dlg.id = 'photo-manager';
+  dlg.dataset.mode = mode;
   dlg.setAttribute('aria-labelledby', 'pm-title');
   const heading = element('div', 'pm-heading');
   const title = element('h2', '', 'Edit photos');
@@ -65,11 +66,8 @@ export function showManager({ albums, mode='edit', onChange, onLock }) {
   const progress = element('progress');
   progress.hidden = true;
   progress.setAttribute('aria-label', 'Upload progress');
-  const controls = element('div', 'pm-controls');
-  const signOut = button('Sign out', () => finish(true), 'pm-link');
   const actions = element('div', 'pm-actions');
-  controls.append(signOut, actions);
-  footer.append(progress, status, controls);
+  footer.append(progress, status, actions);
   dlg.append(heading, body, footer);
   document.body.append(dlg);
   dlg.addEventListener('keydown', event => event.stopPropagation());
@@ -88,17 +86,38 @@ export function showManager({ albums, mode='edit', onChange, onLock }) {
   dlg.addEventListener('cancel', event => {
     if (writing) event.preventDefault();
   });
-  dlg.addEventListener('close', () => finish(false), { once: true });
+  dlg.addEventListener('close', finish, { once: true });
 
-  function finish(lock = false) {
+  // Keep the sheet and its fixed actions in the visible part of the screen.
+  const viewport = window.visualViewport;
+  let frame;
+  function fitSheet() {
+    frame = null;
+    if (closed || !viewport || viewport.scale > 1.01) return;
+    const height = Math.round(viewport.height);
+    dlg.style.setProperty('--pm-height', height + 'px');
+    dlg.style.setProperty('--pm-top', Math.max(0, Math.round(viewport.offsetTop)) + 'px');
+    dlg.classList.toggle('pm-short', height < 510);
+    const focused = document.activeElement;
+    if (!body.contains(focused) || !focused.matches('input,select')) return;
+    const field = focused.getBoundingClientRect(), bounds = body.getBoundingClientRect();
+    if (field.bottom > bounds.bottom - 8) body.scrollTop += field.bottom - bounds.bottom + 8;
+    else if (field.top < bounds.top + 8) body.scrollTop -= bounds.top + 8 - field.top;
+  }
+  function scheduleFit() {
+    if (frame == null) frame = requestAnimationFrame(fitSheet);
+  }
+  function finish() {
     if (closed) return;
     closed = true;
+    viewport?.removeEventListener('resize', scheduleFit);
+    viewport?.removeEventListener('scroll', scheduleFit);
+    if (frame != null) cancelAnimationFrame(frame);
     if (dlg.open) dlg.close();
     dlg.remove();
     for (const row of queue) if (row.url) URL.revokeObjectURL(row.url);
     queue.clear();
-    if (lock) onLock();
-    else if (changed) onChange();
+    if (changed) onChange();
   }
 
   function announce(message = '', error = false) {
@@ -108,7 +127,7 @@ export function showManager({ albums, mode='edit', onChange, onLock }) {
 
   function busy(value) {
     writing = value;
-    close.disabled = signOut.disabled = value;
+    close.disabled = value;
     body.inert = actions.inert = value;
     body.setAttribute('aria-busy', String(value));
     if (!value) progress.hidden = true;
@@ -126,7 +145,9 @@ export function showManager({ albums, mode='edit', onChange, onLock }) {
     if (typeof AbortSignal.timeout === 'function') options.signal = AbortSignal.timeout(60000);
     const result = await api('/api/' + path, options);
     if (result.status === 401) {
-      finish(true);
+      // The API has already invalidated this session and returned to the PIN screen.
+      changed = false;
+      finish();
       throw new Error('Session expired.');
     }
     if (!result.ok) {
@@ -157,6 +178,7 @@ export function showManager({ albums, mode='edit', onChange, onLock }) {
     body.replaceChildren(panel);
     body.scrollTop = 0;
     actions.replaceChildren(...buttons);
+    footer.hidden = !buttons.length;
     title.textContent = name==='upload' ? 'Upload photos' : 'Edit photos';
   }
 
@@ -500,13 +522,24 @@ export function showManager({ albums, mode='edit', onChange, onLock }) {
     }
   };
 
-  function edit(item) {
-    const form = element('form', 'pm-stack');
+  function edit(item, goBack) {
+    const form = element('form', 'pm-stack pm-edit');
+    const wrap = element('div', 'pm-preview-wrap');
     const preview = image(item.src, item.alt || item.caption);
     preview.className = 'pm-edit-preview';
+    preview.loading = 'eager';
+    if (item.width && item.height) {
+      wrap.style.setProperty('--pm-ratio', String(item.width/item.height));
+      preview.width = item.width;
+      preview.height = item.height;
+    }
+    const back = button('', goBack, 'pm-back');
+    back.setAttribute('aria-label', 'All photos');
+    back.title = 'All photos';
+    back.innerHTML = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>';
+    wrap.append(back, preview);
     const input = caption(item.caption);
-    form.append(button('← All photos',browse,'pm-link'));
-    form.append(preview, field('Note', input));
+    form.append(wrap, field('Note', input));
     const read = details(form, item);
     const path = 'photos/' + encodeURIComponent(item.id);
     const submit = button('Save', () => form.requestSubmit(), 'pm-primary');
@@ -520,7 +553,7 @@ export function showManager({ albums, mode='edit', onChange, onLock }) {
       confirmation.append(preview, element('h3', '', 'Delete this photo?'),
         element('p', 'pm-note', 'This removes it from the gallery for everyone. You can’t undo this.'));
       const cancel = button('Cancel', () => {
-        form.insertBefore(preview,input.parentNode);
+        wrap.append(preview);
         show('edit', form, erase, submit);
         erase.focus();
       }, 'pm-link');
@@ -528,7 +561,7 @@ export function showManager({ albums, mode='edit', onChange, onLock }) {
       cancel.focus();
     }, 'pm-delete');
     show('edit', form, erase, submit);
-    input.focus({ preventScroll: true });
+    back.focus({ preventScroll: true });
   }
 
   function browse() {
@@ -542,7 +575,14 @@ export function showManager({ albums, mode='edit', onChange, onLock }) {
     panel.append(search, grid, empty);
     const labels = library.map((p, i) => {
       const info = [p.caption || p.alt || 'Photo ' + (i + 1), ...(p.categories || [p.category]), dateText(p)].join(', ');
-      const tile = button('', () => edit(p));
+      const tile = button('', () => {
+        const scroll = body.scrollTop;
+        edit(p, () => {
+          show('edit', panel);
+          body.scrollTop = scroll;
+          tile.focus({preventScroll:true});
+        });
+      });
       tile.append(image(p.src, info));
       tile.title = info;
       grid.append(tile);
@@ -561,5 +601,8 @@ export function showManager({ albums, mode='edit', onChange, onLock }) {
   if(mode==='upload') show('upload', upload, send);
   else browse();
   dlg.showModal();
+  viewport?.addEventListener('resize', scheduleFit);
+  viewport?.addEventListener('scroll', scheduleFit);
+  fitSheet();
   if (mode==='upload') pick.focus({preventScroll:true});
 }
