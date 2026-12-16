@@ -8,63 +8,56 @@
   <meta name="description" content="Zach &amp; Nono. A collection of our best moments.">
   <title>Zach &amp; Nono</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="gallery.css?v=2">
-  <link rel="preload" as="fetch" href="../albums.json" crossorigin="anonymous">
-  <script src="gallery.js?v=2" defer></script>
+  <link rel="stylesheet" href="gallery.css?v=3">
+  <link rel="stylesheet" href="gate.css">
+  <link rel="stylesheet" href="manage.css">
+  <script type="module" src="gallery.js?v=3"></script>
 </head>
 <body>
-  <a class="skip" href="#grid" data-i="grid">Accessible View</a>
-  <main id="cloud" aria-label="Photo cloud">
-    <div id="photos"></div>
-    <div class="intro" id="intro" aria-hidden="true">
-      <p data-i="start">A collection of our best moments</p>
-      <p data-i="choose">Choose a photo, a year or a category.</p>
+  <noscript>Enable JavaScript to open Zach &amp; Nono.</noscript>
+  <template id="gallery">
+    <a class="skip" href="#grid">List view</a>
+    <main id="cloud" aria-label="Photo cloud">
+      <div id="photos"></div>
+      <div class="intro" id="intro" aria-hidden="true">
+        <p>A collection of our best moments</p>
+        <p>Choose a photo, a year or a category.</p>
+      </div>
+      <p hidden id="empty">No photos yet. Open Manage photos to add one.</p>
+    </main>
+    <header><h1><a href="#" data-home>Zach &amp; Nono</a></h1></header>
+    <button id="new" class="pill" data-filter="new">View new photos</button>
+    <nav id="years" class="rail" aria-label="Years"></nav>
+    <nav id="categories" class="rail" aria-label="Categories"></nav>
+    <div class="credit">© 2026 Zach &amp; Nono</div>
+    <nav id="links" aria-label="Gallery">
+      <button id="manage"><span aria-hidden="true">+</span> Manage photos</button>
+      <a href="#grid" id="list">List view</a>
+    </nav>
+    <nav id="compact" aria-label="Filters">
+      <button data-filter="new">New</button>
+      <button data-filter="random">Random</button>
+      <button data-menu="years" aria-expanded="false" aria-controls="years">Years</button>
+      <button data-menu="categories" aria-expanded="false" aria-controls="categories">Categories</button>
+      <a href="#grid">List view</a>
+    </nav>
+    <div id="scrim" hidden></div>
+    <section id="page" hidden tabindex="-1" aria-labelledby="page-title">
+      <a href="#" class="pill" id="back" data-home>Back to cloud</a>
+      <div class="pagebody">
+        <h2 id="page-title">List view</h2>
+        <div id="content"></div>
+      </div>
+    </section>
+    <div id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="caption">
+      <figure>
+        <button id="zoom" aria-label="Enlarge"><img id="preview" alt=""><img id="large" alt=""></button>
+        <figcaption id="caption" aria-live="polite"></figcaption>
+      </figure>
+      <button class="pill" id="edit">Edit photo</button>
+      <button id="dismiss" aria-label="Close">×</button>
     </div>
-  </main>
-  <header>
-    <h1><a href="#" data-home>Zach &amp; Nono</a></h1>
-    <p data-i="archive">Photo archive</p>
-    <button id="lang" class="pill" lang="fr" aria-label="Voir en français">FR</button>
-  </header>
-  <button id="new" class="pill" data-filter="new" data-i="new">View new photos</button>
-  <nav id="years" class="rail" aria-label="Years"></nav>
-  <nav id="categories" class="rail" aria-label="Categories"></nav>
-  <div class="credit">© 2026 Zach &amp; Nono</div>
-  <nav id="links" aria-label="Navigation">
-    <a href="#" data-home data-i="cloud">Image Cloud</a>
-    <a href="#grid" data-i="grid">Accessible View</a>
-    <a href="#albums" data-i="albums">Albums</a>
-    <a href="#about" data-i="about">About the Image Cloud</a>
-    <a href="https://stepzach.github.io/zach-and-nono/" data-i="original" target="_blank" rel="noopener">Original Gallery</a>
-    <button id="share" aria-label="Share" aria-expanded="false" aria-controls="sharebox">
-      <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" fill="currentColor"><path d="M6 11 18 4M6 13l12 7" fill="none" stroke-width="1"/><circle cx="5" cy="12" r="2.3"/><circle cx="19" cy="4" r="1.8"/><circle cx="19" cy="20" r="1.8"/></svg>
-    </button>
-  </nav>
-  <div id="sharebox" hidden><button id="copy" data-i="copy">Copy link</button><span data-i="access">Share this view of the gallery.</span></div>
-  <nav id="compact" aria-label="Filters">
-    <button data-filter="new" data-i="latest">New</button>
-    <button data-filter="random" data-i="rand">Random</button>
-    <button data-menu="years" data-i="years" aria-expanded="false">Years</button>
-    <button data-menu="categories" data-i="categories" aria-expanded="false">Categories</button>
-    <a href="#grid" data-i="grid">Accessible View</a>
-  </nav>
-  <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="links"><span></span></button>
-  <div id="scrim" hidden></div>
-  <section id="page" hidden tabindex="-1" aria-labelledby="page-title">
-    <a href="#" class="pill" id="back" data-i="back">Back to cloud</a>
-    <div class="pagebody">
-      <h2 id="page-title"></h2>
-      <div id="content"></div>
-    </div>
-  </section>
-  <div id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="caption">
-    <figure>
-      <button id="zoom" aria-label="Enlarge"><img id="preview" alt=""><img id="large" alt=""></button>
-      <figcaption id="caption" aria-live="polite"></figcaption>
-    </figure>
-    <button id="dismiss" aria-label="Close">×</button>
-  </div>
-  <div id="status" role="status" class="sr-only"></div>
-  <noscript>Enable JavaScript to explore Zach &amp; Nono’s photo archive.</noscript>
+    <div id="status" role="status" class="sr-only"></div>
+  </template>
 </body>
 </html>

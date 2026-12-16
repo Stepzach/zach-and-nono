@@ -1,9 +1,15 @@
-'use strict';
-(async () => {
-  // Use the same source of truth as the original heart gallery.
-  const response = await fetch('../albums.json');
-  if (!response.ok) throw new Error('Could not load the photo archive');
-  const archive = (await response.json()).filter(a=>a.photos?.length);
+import { enter } from './gate.js';
+import { login, lock, readArchive, setImage, releaseMedia } from './api.js';
+import { showManager } from './manage.js';
+
+const template = document.getElementById('gallery');
+let controller;
+function mount(archive) {
+  controller?.abort();
+  controller = new AbortController();
+  const signal = controller.signal;
+  document.body.classList.remove('reading','viewing');
+  document.body.replaceChildren(template.content.cloneNode(true));
   const notes = {
   "95b27c1ff6c055fa": "A smiling cyclist in white rides along a tree-lined street.",
   "c6f722b57e6a7da8": "A cyclist tilts her head above a bright green basket.",
@@ -66,17 +72,6 @@
   "7c568ca81d6867a0": "Two hooded figures pose for a tilted selfie under warm lights.",
   "e90f4d2736e9a251": "Zach and Nono lean together for a full-length mirror selfie.",
   "01dfc2c374470f75": "Zach and Nono take a close-up selfie in the autumn sunshine.",
-  "56b27d9c0c19aadb": "‘I Miss You’ plays beneath a black-and-white portrait of a smiling man.",
-  "1a40e45fdb90e3fc": "‘Tokyo Rain’ by Loaded Honey is paused beneath artwork of two people kissing.",
-  "f96867849388272c": "‘Try and Love Again’ by Eagles plays beneath palm trees at sunset.",
-  "b8c82a66043f9d19": "‘Little by Little’ by The Marías plays beneath red artwork featuring a swan.",
-  "84e385a46cd2e581": "Dancers appear behind the playback controls for ‘Talk It Over’ by Leon Bridges.",
-  "d94cdfd41ca5c755": "A black-and-white group portrait accompanies ‘Mean It In The Morning’ by Loyle Carner.",
-  "99bca2f707d0c763": "Five colourful silhouettes appear above ‘Siesta Freestyle’ by Lewis OfMan.",
-  "ddcdde8b8ddfdae1": "‘In Your Arms’ by Loaded Honey plays beneath a close-up of a kiss.",
-  "7788e22d763342bf": "A Yuji Ohno track plays beneath brown Japanese lettering on white.",
-  "e0e180925803a24d": "‘Tell Me Why’ is paused beneath two studio photos on a black cover.",
-  "957a036516ba5d67": "‘Distant Lover’ by Marvin Gaye plays beneath a red-bordered concert photograph.",
   "b674161183eed639": "A woman in glasses smiles from a striped seat on a train.",
   "7157ddab14bf736c": "A woman in a yellow dress photographs the sea from a clifftop path.",
   "4950bb36c30ce7e1": "A woman in a beige jacket smiles at her phone in a park.",
@@ -104,23 +99,10 @@
   "047c1372a62e1dfb": "A woman in yellow sits between empty metal chairs in a sunny park.",
   "c428b9f859b0bafa": "A woman in a yellow jumper raises one arm beneath ivy-covered balconies.",
   "5c938fcb13332646": "Two people arrange colourful balloon letters on the floor.",
-  "5f12cb2a7a9acfcd": "A colourful painting of boats and palm trees held up against the wall.",
-  "da8a75cb3d1a5f29": "Getting home safely. Pink and cream chat bubbles over a photograph of us.",
-  "e633df88e17a5f77": "Where to meet. Pink and cream chat bubbles over a photograph of us.",
-  "a1c53a407d7c98b0": "I can hear you say it. Pink and cream chat bubbles over a photograph of us.",
-  "8847ed5e498fe807": "The boyfriend requirements. Pink and cream chat bubbles over a photograph of us.",
-  "7cf04a2ce915f498": "A name on WhatsApp. Pink and cream chat bubbles over a photograph of us.",
-  "6abd54746294f263": "Feeling safe together. Pink and cream chat bubbles over a photograph of us.",
-  "0147aa3a64e0e3aa": "Five weeks apart. Pink and cream chat bubbles over a photograph of us.",
-  "9d302f30ead9b617": "Miss you too. Pink and cream chat bubbles over a photograph of us.",
-  "a81f90e1c6bc89d7": "An evening of Codenames. Pink and cream chat bubbles over a photograph of us.",
-  "fda2ba05702fe6d3": "A poem for Noémie, dated 19 July, over a photograph of us.",
-  "2acceb30555c0907": "Madelaine Charlie. Pink and cream chat bubbles over a photograph of us.",
-  "920617306883dc43": "What makes a relationship. Pink and cream chat bubbles over a photograph of us.",
-  "4c9f8bf81e2c65c0": "Meeting the train. Pink and cream chat bubbles over a photograph of us."
+  "5f12cb2a7a9acfcd": "A colourful painting of boats and palm trees held up against the wall."
 };
-  const initial = ["95b27c1ff6c055fa","c6f722b57e6a7da8","c6bb86e334006dad","5db9d9ec1b30a1b1","5c79383fbe83433c","ed7fdcb9816e05eb","603565dab4ea88ac","2671ed749dde0ebe","884f986394281771","3620830d979ca649","a76c256de07825e2","ef60cf8fba98f72f","bbf2c5c3569149ee","9d86d907c1c4466e","1ada14d800841e0f","0bc346432b17a94b","cf8b5bca83448b0a","d8e36aa2ce359a2e","d5c652575f8ab37f","f9ec075a39b9dfcd","97e1ae248945e39a","66506a1bb08f8462","5a4e4a7324b2d0a2","e1e6c959d3fea3be","282c6a2835d81fd2","b1ae411b9d66bdd9","4994e0c7da5ccbc5","30654ccafc6cd367","0c9cb58c8b522944","907dd87ae570b476","c10699619c68db77","b715c40c7b77d3ad","b67929c3f3c64f39","016a97eef993dfd8","9af1a94e090b098f","5bd7606b014df508","117bd58f2a5fe57b","0dad98b90ae9dca6","43690cbb8f2a3a2c","d555a20f624c2337","8bfe8fd74de08893","125649a96ce03ae6","16b87329242b3147","df8c1f33c584e03b","f96c0e5650530193","d148c7febef3283c","b39b6d8241e4458d","b860aa255d6dcd24","63c914fbe88c6dcf","2dc01f9967edfbab","db303b41cd6df536","cb31f85354c101b7","15959fab536b46a8","a8e32ba3d8c0de7a","1d99d66a3718a677","5ec5fb1aea69423d","4407ba46d026a6f5","6495959b450d585c","7c568ca81d6867a0","e90f4d2736e9a251","01dfc2c374470f75","56b27d9c0c19aadb","1a40e45fdb90e3fc","f96867849388272c","b8c82a66043f9d19","84e385a46cd2e581","d94cdfd41ca5c755","99bca2f707d0c763","ddcdde8b8ddfdae1","7788e22d763342bf","e0e180925803a24d","957a036516ba5d67","b674161183eed639","7157ddab14bf736c","4950bb36c30ce7e1","3a70961d66971fd8","c2295678e4494e0f","29639eeb6ff13391","3dfb3b369d1e55e9","45919add553bbfb0","80373339fbccf9d3","3769dd73fdf1fc3c","af89c74f7824cc63","0c9c31b0edcc5896","2d93e21fa7b12383","4ca9069a9671bb2d","5dfd032777135690","e5e6e91274aceba2","550f1e199beacd0f","6a7c2f4868b1770c","87209687f6b33cc2","72ba972c0e3c7d0f","fb89b516bbe78ad9","3d23aed272a1b1a8","a79fdb4b7951f246","bc29c63302963605","047c1372a62e1dfb","c428b9f859b0bafa","5c938fcb13332646","5f12cb2a7a9acfcd","da8a75cb3d1a5f29","e633df88e17a5f77","a1c53a407d7c98b0","8847ed5e498fe807","7cf04a2ce915f498","6abd54746294f263","0147aa3a64e0e3aa","9d302f30ead9b617","a81f90e1c6bc89d7","fda2ba05702fe6d3","2acceb30555c0907","920617306883dc43","4c9f8bf81e2c65c0"];
-  const knownAlbums = ["Exploring London with Nono","Food with Nono","Goofy Nono","Me and Nono","Music with Nono","My Beautiful Nono","Nono's Outfits","The day I fell in love","At home with Nono","Our messages"];
+  const initial = Object.keys(notes);
+  const knownAlbums = ["Exploring London with Nono","Food with Nono","Goofy Nono","Me and Nono","My Beautiful Nono","Nono's Outfits","The day I fell in love","At home with Nono"];
   const originalIndex = a => knownAlbums.indexOf(a.name);
   for (const a of archive) {
     for (const photo of a.photos) {
@@ -128,8 +110,6 @@
       photo.recent = photo.recent ?? (!!photo.sourceSha256 || !initial.includes(photo.id));
       photo.caption ||= '';
       photo.alt ||= notes[photo.id] || photo.caption || a.name;
-      photo.src = '../' + photo.src;
-      photo.full = '../' + photo.full;
     }
   }
   const el = id => document.getElementById(id);
@@ -143,70 +123,37 @@
   const compact = matchMedia('(max-width:919px),(max-height:559px)');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
-  const strings = {
-    en:{
-      archive:'Photo archive', new:'View new photos', start:'A collection of our best moments',
-      choose:'Choose a photo, a year or a category.', cloud:'Image Cloud', grid:'Accessible View',
-      albums:'Albums', about:'About the Image Cloud', original:'Original Gallery',
-      latest:'New', rand:'Random', years:'Years', categories:'Categories', copy:'Copy link',
-      copied:'Link copied', access:'Share this view of the gallery.', back:'Back to cloud', share:'Share',
-      show:'View photos', close:'Close', enlarge:'Enlarge', filter:'Filters', all:'All photos',
-      helpTitle:'Exploring the photos', still:'A still view', count:'photos', reset:'Show all photos',
-      help:'Choose a year or a category to bring those photos forward. Select it again or click the background to see the whole collection. Random picks five photos each time.',
-      zoom:'Open a photo, then tap it again to enlarge it. Swipe or use the left and right arrow keys to move through your selection. Tap the background or press Escape to go back.',
-      read:'Accessible View shows all 113 images in a grid. Open Albums to read the original notes alongside the photos.',
-      language:'Voir en français'
-    },
-    fr:{
-      archive:'Archives photos',new:'Voir les nouveautés',start:'Nos meilleurs moments',
-      choose:'Choisis une photo, une année ou une catégorie.',cloud:'Nuage de photos',grid:'Vue accessible',
-      albums:'Albums',about:'À propos du nuage',original:'Galerie originale',latest:'Récent',rand:'Au hasard',
-      years:'Années',categories:'Catégories',copy:'Copier le lien',copied:'Lien copié',access:'Partage cette vue de la galerie.',
-      back:'Retour au nuage',share:'Partager',show:'Voir les photos',close:'Fermer',enlarge:'Agrandir',filter:'Filtres',
-      all:'Toutes les photos',helpTitle:'Explorer les photos',still:'Une vue fixe',count:'photos',reset:'Afficher toutes les photos',
-      help:'Choisis une année ou une catégorie pour faire ressortir les photos correspondantes. Sélectionne-la à nouveau ou touche le fond pour tout afficher. « Au hasard » choisit cinq photos à chaque fois.',
-      zoom:'Ouvre une photo et touche-la à nouveau pour l’agrandir. Balaye l’écran ou utilise les flèches gauche et droite pour parcourir ta sélection. Touche le fond ou appuie sur Échap pour revenir.',
-      read:'La vue accessible présente les 113 images dans une grille. Ouvre les albums pour lire les textes originaux.',
-      language:'View in English'
-    }
-  };
-  const french = ['À Londres avec Nono','À table avec Nono','Les folies de Nono','Nono et moi','Musique avec Nono','Ma belle Nono','Les tenues de Nono','Le jour où je suis tombé amoureux','À la maison avec Nono','Nos messages'];
-  const shortNames = {
-    en:['Exploring London','Food','Goofy Nono','Me and Nono','Music','My Beautiful Nono','Nono’s Outfits','The day I fell in love','At home','Our messages'],
-    fr:['À Londres','À table','Les folies de Nono','Nono et moi','Musique','Ma belle Nono','Les tenues','Le premier rendez-vous','À la maison','Nos messages']
-  };
-  const knownSlugs = ['london','food','goofy','us','music','beautiful','outfits','first-date','home','messages'];
-  const slugs = archive.map((a,i) => knownSlugs[originalIndex(a)] || 'album-'+i);
-  let lang = 'en';
-  try { if (localStorage.getItem('zn-language')==='fr') lang='fr'; } catch {}
-  const t = k => strings[lang][k];
-  const title = i => lang === 'fr' ? (french[originalIndex(archive[i])] || archive[i].name) : archive[i].name.replace("'",'’');
-  const label = i => shortNames[lang][originalIndex(archive[i])] || title(i);
-  const order = () => archive.map((a,i)=>i).sort((a,b)=>label(a).localeCompare(label(b),lang));
+  const shortNames = ['Exploring London','Food','Goofy Nono','Me and Nono','My Beautiful Nono','Nono’s Outfits','The day I fell in love','At home' ];
+  const knownSlugs = ['london','food','goofy','us','beautiful','outfits','first-date','home' ];
+  const slugs = archive.map(a => knownSlugs[originalIndex(a)] || 'album-' + encodeURIComponent(a.name));
+  const title = i => archive[i].name.replace("'",'’');
+  const label = i => shortNames[originalIndex(archive[i])] || title(i);
+  const order = () => archive.map((a,i)=>i).sort((a,b)=>label(a).localeCompare(label(b),'en'));
   const photos = archive.flatMap((a,album) => a.photos.map(p=>({...p,album})));
   const years = [...new Set(photos.map(p=>p.year))].sort();
   const caption = p => [p.caption,title(p.album),p.year].filter(Boolean).join(', ');
   let filter='', selection=photos, randomSet=[], gridFilter='', view='', active=null, enlarged=false, previous=null, anchor=null;
   const cloud=el('photos'), viewer=el('viewer'), page=el('page'), content=el('content');
-  const nav=el('links'), categoryNav=el('categories');
+  const categoryNav=el('categories');
   function stopIntro(){el('intro').hidden=true;}
-  if(reduce.matches)stopIntro();
+  el('empty').hidden=!!photos.length;
+  if(reduce.matches || !photos.length)stopIntro();
   if(location.hash) stopIntro();
-  document.addEventListener('pointerdown',stopIntro,{once:true});
-  document.addEventListener('keydown',stopIntro,{once:true});
-  document.addEventListener('wheel',stopIntro,{once:true});
+  document.addEventListener('pointerdown',stopIntro,{once:true,signal});
+  document.addEventListener('keydown',stopIntro,{once:true,signal});
+  document.addEventListener('wheel',stopIntro,{once:true,signal});
   el('intro').addEventListener('animationend',stopIntro);
 
   // A fixed starting composition keeps the couple and the different albums in view.
   // Each portrait drifts independently, with the rest of the archive layered behind it.
   const anchors=[
-    [0,.078,.115],[3,.316,.153],[43,.50,.103],[95,.756,.136],[2,.916,.112],
-    [15,.165,.295],[60,.39,.31],[81,.616,.244],[28,.824,.316],
-    [6,.075,.483],[74,.258,.4],[45,.517,.487],[30,.715,.478],[75,.935,.445],
-    [12,.16,.631],[83,.384,.558],[96,.586,.708],[58,.804,.665],
-    [5,.077,.803],[73,.255,.852],[44,.43,.824],[82,.688,.877],[41,.915,.865],
-    [42,.323,.702],[9,.657,.557],[59,.56,.887],[80,.861,.524],[34,.213,.166],
-    [72,.477,.678],[84,.785,.178]
+    [0,.078,.115],[3,.316,.153],[43,.50,.103],[84,.756,.136],[2,.916,.112],
+    [15,.165,.295],[60,.39,.31],[70,.616,.244],[28,.824,.316],
+    [6,.075,.483],[63,.258,.4],[45,.517,.487],[30,.715,.478],[64,.935,.445],
+    [12,.16,.631],[72,.384,.558],[85,.586,.708],[58,.804,.665],
+    [5,.077,.803],[62,.255,.852],[44,.43,.824],[71,.688,.877],[41,.915,.865],
+    [42,.323,.702],[9,.657,.557],[59,.56,.887],[69,.861,.524],[34,.213,.166],
+    [61,.477,.678],[73,.785,.178]
   ];
   const chosen=new Map(anchors.map(([i,x,y],rank)=>[i,{x,y,rank}]));
   function rng(seed){
@@ -218,7 +165,7 @@
     const node=make('button',null,'photo');
     const layer=make('span',null,'drift'), img=make('img');
     img.alt=p.alt;img.draggable=false;img.width=p.width;img.height=p.height;
-    img.decoding='async';img.fetchPriority=chosen.has(initial.indexOf(p.id))?'high':'auto';img.src=p.src;
+    img.decoding='async';img.fetchPriority=chosen.has(initial.indexOf(p.id))?'high':'auto';setImage(img,p.src);
     layer.append(img);node.append(layer);
     node.style.setProperty('--ratio',p.width+'/'+p.height);
     node.style.setProperty('--dur',(12+rand()*15)+'s');
@@ -315,15 +262,9 @@
   function filterButton(key,name){
     const b=make('button',name);b.dataset.filter=key;return b;
   }
-  function translate(){
-    document.documentElement.lang=lang;
-    all('[data-i]').forEach(n=>n.textContent=t(n.dataset.i));
-    el('lang').textContent=lang==='en'?'FR':'EN';
-    el('lang').lang=lang==='en'?'fr':'en';
-    el('lang').setAttribute('aria-label',t('language'));
-    for (const [id,key] of Object.entries({years:'years',categories:'categories',share:'share',cloud:'cloud',dismiss:'close',zoom:'enlarge',compact:'filter'}))el(id).setAttribute('aria-label',t(key));
+  function filters(){
     el('years').replaceChildren(...years.map(y=>filterButton(y,y)));
-    categoryNav.replaceChildren(filterButton('random',t('rand')),...order().map(i=>filterButton(slugs[i],label(i))));
+    categoryNav.replaceChildren(filterButton('random','Random'),...order().map(i=>filterButton(slugs[i],label(i))));
     for(const f of fields)f.node.setAttribute('aria-label',caption(f.p)+' — '+f.p.alt);
     markFilter();
   }
@@ -343,8 +284,8 @@
     else if(value) selection=photos.filter(p=>String(p.year)===value);
     else selection=photos;
     markFilter();layout();
-    el('status').textContent=selection.length+' '+t('count');
-    el('new').setAttribute('aria-label',filter==='new'?t('reset'):t('new'));
+    el('status').textContent=selection.length+' '+'photos';
+    el('new').setAttribute('aria-label',filter==='new'?'Show all photos':'View new photos');
   }
   function positionPhoto(){
     if(!active)return;
@@ -364,7 +305,7 @@
     figure.style.setProperty('--left',x+'px');
     figure.style.setProperty('--top-img',y+'px');
     viewer.classList.toggle('big',enlarged);
-    el('zoom').setAttribute('aria-label',enlarged?t('close'):t('enlarge'));
+    el('zoom').setAttribute('aria-label',enlarged?'Close':'Enlarge');
   }
   function openPhoto(p,source,step=false){
     if(!step){
@@ -376,9 +317,9 @@
     active=p;stopIntro();closeMenu();
     const large=el('large');
     large.classList.remove('ready');
-    el('preview').src=p.src;el('preview').alt=p.alt;
+    setImage(el('preview'),p.src);el('preview').alt=p.alt;
     large.onload=()=>{if(active===p)large.classList.add('ready')};
-    large.src=p.full;
+    setImage(large,p.full);
     el('caption').textContent=caption(p);
     viewer.hidden=false;
     document.body.classList.add('viewing');
@@ -416,64 +357,62 @@
   });
   viewer.addEventListener('click',e=>{
     if(justSwiped){justSwiped=false;return}
+    if(e.target.closest('#edit')){ manage(active);return; }
     if(e.target.closest('#zoom')){
       if(enlarged)closePhoto();
       else{enlarged=true;positionPhoto()}
     }else if(!e.target.closest('figcaption'))closePhoto();
   });
   function closeMenu(){
-    all('.rail.open,#links.open').forEach(n=>n.classList.remove('open'));
-    all('[data-menu],#menu,#share').forEach(n=>n.setAttribute('aria-expanded','false'));
-    el('scrim').hidden=el('sharebox').hidden=true;
+    all('.rail.open').forEach(n=>n.classList.remove('open'));
+    all('[data-menu]').forEach(n=>n.setAttribute('aria-expanded','false'));
+    el('scrim').hidden=true;
   }
   function toggleMenu(key,btn){
     const open=!el(key).classList.contains('open');
-    closeMenu();closePhoto(false);
+    closeMenu();
     if(!open)return;
     el(key).classList.add('open');
     btn.setAttribute('aria-expanded','true');
-    el('scrim').hidden=key==='links';
+    el('scrim').hidden=false;
   }
-  // Keep open filters and photo controls in sync with browser navigation.
-  window.addEventListener('pageshow',event=>{if(event.persisted){closeMenu();layout();positionPhoto()}});
-  el('menu').onclick=()=>toggleMenu('links',el('menu'));
   all('[data-menu]').forEach(b=>b.onclick=()=>toggleMenu(b.dataset.menu,b));
   el('scrim').onclick=closeMenu;
-  el('lang').onclick=()=>{
-    lang=lang==='en'?'fr':'en';
-    try{localStorage.setItem('zn-language',lang)}catch{}
-    translate();layout();
-    if(view)renderPage(false);
-    if(active)el('caption').textContent=caption(active);
-  };
-  el('share').onclick=()=>{
-    el('copy').textContent=t('copy');
-    el('sharebox').hidden=!el('sharebox').hidden;
-    el('share').setAttribute('aria-expanded',String(!el('sharebox').hidden));
-  };
-  el('copy').onclick=async()=>{
-    try{
-      await navigator.clipboard.writeText(location.href);
-      el('copy').textContent=t('copied');
-      setTimeout(()=>{ if(!el('sharebox').hidden)closeMenu() },1400);
-    }catch{window.prompt(t('copy'),location.href)}
-  };
-  document.addEventListener('pointerdown',e=>{
-    if(!e.target.closest('#sharebox,#share')&&!el('sharebox').hidden){
-      el('sharebox').hidden=true;el('share').setAttribute('aria-expanded','false');
-    }
-  });
+  function manage(photo){
+    closeMenu();
+    stopIntro();
+    showManager({ albums:archive, photo, onLock:lock, onChange:async () => {
+      closePhoto(false);
+      const scroll = page.scrollTop;
+      document.body.inert = true;
+      try {
+        const updated = await readArchive();
+        releaseMedia();
+        mount(updated);
+        if (view) el('page').scrollTop = scroll;
+      } catch {
+        alert('Changes saved. Please reopen the gallery to see them.');
+        lock();
+      } finally { document.body.inert=false; }
+    }});
+  }
+  el('manage').onclick=()=>manage();
   document.addEventListener('keydown',e=>{
+    if(document.querySelector('dialog[open]'))return;
     if(e.key==='Escape'){
       if(active)closePhoto();
-      else if(document.querySelector('.open')||!el('sharebox').hidden)closeMenu();
+      else if(document.querySelector('.open'))closeMenu();
       else go('');
       return;
     }
     if(!active)return;
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(e.key==='ArrowRight'?1:-1)}
-    if(e.key==='Tab'){e.preventDefault();(document.activeElement===el('zoom')?el('dismiss'):el('zoom')).focus()}
-  });
+    if(e.key==='Tab'){
+      e.preventDefault();
+      const controls=[el('zoom'),el('edit'),el('dismiss')];
+      controls[(controls.indexOf(document.activeElement)+(e.shiftKey?2:1))%3].focus();
+    }
+  },{signal});
 
   function gridPhotos(){return photos.filter(p=>!gridFilter||slugs[p.album]===gridFilter)}
   function showGrid(){
@@ -481,7 +420,7 @@
     const grid=make('div',null,'grid');
     for(const i of [-1,...order()]){
       const k=i===-1?'':slugs[i];
-      const b=make('button',i===-1?t('all'):label(i));
+      const b=make('button',i===-1?'All photos':label(i));
       b.setAttribute('aria-pressed',String(gridFilter===k));
       b.onclick=()=>{gridFilter=k;paint();b.focus()};
       bar.append(b);
@@ -491,52 +430,23 @@
       grid.replaceChildren();
       for(const p of gridPhotos()){
         const b=make('button'),img=make('img');
-        img.alt=p.alt;img.loading='lazy';img.src=p.src;
+        img.alt=p.alt;img.loading='lazy';setImage(img,p.src);
         b.append(img,make('span',caption(p)));b.onclick=()=>openPhoto(p,b);
         grid.append(b);
       }
     }
     paint();content.append(bar,grid);
   }
-  function albumLink(i){
-    const a=make('a',t('show')+' ('+archive[i].photos.length+')');
-    a.href='#'+slugs[i];return a;
-  }
-  function showAlbums(){
-    for(const [i,a] of archive.entries()){
-      const row=make('article',null,'story');
-      const p=a.photos.find(p=>p.id===a.leadPhotoId)||a.photos[0];
-      const link=make('a');link.href='#'+slugs[i];
-      const img=make('img');img.alt=p.alt;img.loading='lazy';img.src=p.src;link.append(img);
-      const text=make('div');text.append(make('h3',title(i)));
-      for(const para of a.paragraphs||[a.subtitle]){
-        if(!para)continue;
-        const n=make('p',para);n.lang='en';text.append(n);
-      }
-      text.append(albumLink(i));row.append(link,text);content.append(row);
-    }
-  }
-  function renderPage(reset=true){
-    el('page-title').textContent=t(view);
-    content.replaceChildren();content.className=view==='about'?'about':'';
-    if(view==='grid')showGrid();
-    if(view==='albums')showAlbums();
-    if(view==='about'){
-      content.append(make('h3',t('helpTitle')),make('p',t('help')),make('p',t('zoom')),make('h3',t('still')),make('p',t('read').replace('113',photos.length)));
-      const a=make('a',t('grid'));a.href='#grid';content.append(a);
-    }
-    if(reset){page.scrollTop=0;page.focus({preventScroll:true})}
-  }
   function refresh(){
     closePhoto(false);closeMenu();
     let key=location.hash.slice(1);
     if(key)stopIntro();
-    view=['grid','albums','about'].includes(key)?key:'';
+    view=key==='grid'?'grid':'';
     document.body.classList.toggle('reading',!!view);
     page.hidden=!view;
     el('cloud').inert=!!view;
     if(view){
-      gridFilter='';renderPage();
+      gridFilter='';content.replaceChildren();showGrid();page.scrollTop=0;page.focus({preventScroll:true});
     }else{
       content.replaceChildren();
       choose(['new','random',...slugs,...years.map(String)].includes(key)?key:'');
@@ -546,7 +456,7 @@
     if(location.hash.slice(1)===key)refresh();
     else location.hash=key;
   }
-  window.addEventListener('hashchange',refresh);
+  window.addEventListener('hashchange',refresh,{signal});
   document.addEventListener('click',e=>{
     const b=e.target.closest('[data-filter]');
     if(b){
@@ -555,21 +465,27 @@
       return;
     }
     if(e.target.closest('[data-home]')){e.preventDefault();go('');return}
-    if(e.target.closest('#links a'))closeMenu();
     if(e.target===cloud||e.target===el('cloud'))go('');
-  });
+  },{signal});
   let frame;
   window.addEventListener('resize',()=>{
     cancelAnimationFrame(frame);
     frame=requestAnimationFrame(()=>{layout();positionPhoto()});
-  });
-  compact.addEventListener('change',closeMenu);
-  translate();refresh();
-})().catch(error => {
-  console.error(error);
-  const notice = document.createElement('a');
-  notice.href = '../';
-  notice.textContent = 'Open the original gallery';
-  notice.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);text-decoration:underline';
-  document.getElementById('cloud').replaceChildren(notice);
+  },{signal});
+  signal.addEventListener('abort',()=>cancelAnimationFrame(frame),{once:true});
+  compact.addEventListener('change',closeMenu,{signal});
+  filters();refresh();
+}
+
+window.addEventListener('pagehide', () => {
+  document.body.hidden = true;
+  releaseMedia();
+});
+window.addEventListener('pageshow', event => { if (event.persisted) lock(); });
+enter(login).then(mount).catch(() => {
+  const retry = document.createElement('button');
+  retry.textContent = 'Could not open the gallery. Tap to try again.';
+  retry.className = 'retry';
+  retry.onclick = () => location.reload();
+  document.body.replaceChildren(retry);
 });

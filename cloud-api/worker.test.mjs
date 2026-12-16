@@ -152,12 +152,16 @@ test('a leading-zero PIN works and logout revokes the same session', async t => 
 });
 
 test('repeated wrong PINs trigger throttling after six attempts', async t => {
-  const { request } = fixture(t);
+  const { request, login } = fixture(t);
+  let now = Date.UTC(2026, 0, 1);
+  t.mock.method(Date, 'now', () => now);
   for (let attempt = 1; attempt <= 6; attempt++) {
     const response = await request('POST', 'session', { pin: '987654' });
     assert.equal(response.status, 401);
   }
   assert.equal((await request('POST', 'session', { pin: '987654' })).status, 429);
+  now += 10 * 60 * 1000;
+  await login();
 });
 
 test('editing and restoring a pre-existing photo preserves its metadata', async t => {
@@ -208,9 +212,74 @@ test('multipart upload preserves both WebP files and supports shared editing, tr
 test('invalid uploads leave no persistent image data', async t => {
   const { login, env } = fixture(t);
   const call = await login();
-  const invalid = multipart(details, Buffer.from('not a picture'));
-  const response = await call('POST', 'photos', invalid);
-  assert(response.status >= 400 && response.status < 500);
+  for (const [invalid, code] of [
+    [multipart(details, Buffer.from('not a picture')), 415],
+    [multipart(details, FULL, new Uint8Array(100001)), 413],
+    [multipart({ ...details, year: 'unknown' }), 400],
+    [multipart({ ...details, category: '   ' }), 400],
+    [multipart({ ...details, width: 1921 }), 400],
+  ]) assert.equal((await call('POST', 'photos', invalid)).status, code);
+  assert.equal(env.PHOTOS.entries.size, 0);
+  assert.deepEqual(await photos(call), []);
+});
+
+test('a missing PIN or foreign origin cannot open a session', async t => {
+  const { request, env } = fixture(t);
+  const foreign = await request('POST', 'session', { pin: PIN }, null, 'https://example.org');
+  assert.equal(foreign.status, 403);
+  const options = await request('OPTIONS', 'photos');
+  assert.equal(options.status, 204);
+  assert.equal(options.headers.get('access-control-allow-origin'), ORIGIN);
+  assert.match(options.headers.get('access-control-allow-headers'), /Authorization/i);
+  delete env.GALLERY_PIN;
+  assert.equal((await request('POST', 'session', { pin: PIN })).status, 503);
+});
+
+test('sessions expire and changing the PIN invalidates existing tokens', async t => {
+  const { login, env } = fixture(t);
+  let now = Date.UTC(2026, 0, 1);
+  t.mock.method(Date, 'now', () => now);
+  const expired = await login();
+  now += 8 * 60 * 60 * 1000 + 1;
+  assert.equal((await expired('GET', 'state')).status, 401);
+  const other = await login();
+  const state = await expectOK(await other('GET', 'state'));
+  assert.match(state.headers.get('cache-control'), /no-store/);
+  env.GALLERY_PIN = '987654';
+  assert.equal((await other('GET', 'state')).status, 401);
+});
+
+test('after 30 days uploads are purged while original deletions remain recorded', async t => {
+  const { login, env } = fixture(t);
+  let now = Date.UTC(2026, 0, 1);
+  t.mock.method(Date, 'now', () => now);
+  const call = await login();
+  const uploaded = await expectOK(await call('POST', 'photos', multipart()));
+  const { id } = await uploaded.json();
+  for (const key of [id, ORIGINAL]) await expectOK(await call('DELETE', 'photos/' + key));
+  assert.equal(env.PHOTOS.entries.size, 2);
+  now += 30 * 24 * 60 * 60 * 1000 + 1;
+  const next = await login();
+  assert.equal((await next('GET', 'media/' + id + '/thumb')).status, 404);
+  for (const key of [id, ORIGINAL]) {
+    assert.equal((await next('POST', 'photos/' + key + '/restore')).status, 404);
+  }
+  const records = await photos(next);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].id, ORIGINAL);
+  assert(records[0].deletedAt);
+  assert.equal(env.PHOTOS.entries.size, 0);
+});
+
+test('failed second upload removes the partial file and adds no catalogue entry', async t => {
+  const { login, env } = fixture(t);
+  const call = await login();
+  const put = env.PHOTOS.put.bind(env.PHOTOS);
+  env.PHOTOS.put = async (...args) => {
+    if (env.PHOTOS.entries.size) throw new Error('Storage unavailable');
+    await put(...args);
+  };
+  assert.equal((await call('POST', 'photos', multipart())).status, 503);
   assert.equal(env.PHOTOS.entries.size, 0);
   assert.deepEqual(await photos(call), []);
 });
