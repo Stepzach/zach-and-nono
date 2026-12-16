@@ -1,5 +1,5 @@
-import { api, setImage, monthNames, dateText } from './api.js?v=5';
-import { datesPanel } from './dates.js';
+import { api, setImage, monthNames, dateText } from './api.js?v=6';
+import { datesPanel } from './dates.js?v=6';
 import { captureDate } from './capture.js';
 import { compressPhoto } from './compress.js';
 

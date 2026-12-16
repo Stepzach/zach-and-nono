@@ -1,6 +1,7 @@
+import { originalPosition } from './months.js?v=6';
 import { enter } from './gate.js';
-import { dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=5';
-import { showManager } from './manage.js?v=5';
+import { dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=6';
+import { showManager } from './manage.js?v=6';
 
 const template = document.getElementById('gallery');
 let controller;
@@ -130,14 +131,11 @@ function mount(archive, edited = false) {
   const label = i => shortNames[originalIndex(archive[i])] || title(i);
   const order = () => archive.map((a,i)=>i).sort((a,b)=>label(a).localeCompare(label(b),'en'));
   const photos = archive.flatMap((a,album) => a.photos.map(p=>({...p,album})));
-  // The original photos came in two batches. Their camera numbers give
-  // a partial ordering within each batch where capture times are unavailable.
-  const sequence = p => Number(/IMG_(\d+)/i.exec(p.source || '')?.[1] || 0);
+  // Keep the original order within each month. Use upload order for new photos.
   const chronological = [...photos].sort((a,b) =>
     b.year - a.year || b.month - a.month ||
     (b.createdAt || 0) - (a.createdAt || 0) ||
-    Number(!!b.sourceSha256) - Number(!!a.sourceSha256) ||
-    sequence(b) - sequence(a)
+    originalPosition(a.id) - originalPosition(b.id)
   );
   const years = [...new Set(photos.map(p=>p.year))].sort();
   const caption = p => [p.caption,title(p.album),dateText(p)].filter(Boolean).join(', ');

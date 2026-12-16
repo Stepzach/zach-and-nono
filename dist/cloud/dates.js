@@ -1,4 +1,4 @@
-import { setImage, monthNames as MONTHS } from './api.js?v=5';
+import { setImage, monthNames as MONTHS } from './api.js?v=6';
 
 const LIMIT = 200;
 
