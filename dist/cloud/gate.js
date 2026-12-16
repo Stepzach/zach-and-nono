@@ -7,6 +7,43 @@ const messages = {
   offline: 'Couldn’t reach the gallery. Check your connection and try again.'
 };
 
+// Phone keyboards can shrink and pan the visual viewport without changing the
+// height of the page. Keep the form centred in just the area above the keyboard.
+function fitGate(gate, code) {
+  const viewport = window.visualViewport;
+  const controller = new AbortController();
+  const options = {signal: controller.signal, passive: true};
+  let frame;
+  function fit() {
+    frame = 0;
+    if (!gate.isConnected || viewport?.scale > 1.01) return; // Allow manual zoom.
+    const height = Math.round(viewport?.height || window.innerHeight);
+    gate.style.top = Math.max(0, Math.round(viewport?.offsetTop || 0)) + 'px';
+    gate.style.height = height + 'px';
+    gate.dataset.fit = height < 275 ? 'short' : height < 510 ? 'compact' : 'full';
+
+    // Extra-large text or a landscape keyboard can leave very little room.
+    // Scroll only the form container, never the whole window.
+    if (document.activeElement !== code || gate.scrollHeight <= gate.clientHeight) return;
+    const box = code.getBoundingClientRect();
+    const area = gate.getBoundingClientRect();
+    if (box.bottom > area.bottom - 10) gate.scrollTop += Math.ceil(box.bottom - area.bottom + 10);
+    else if (box.top < area.top + 10) gate.scrollTop -= Math.ceil(area.top + 10 - box.top);
+  }
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(fit);
+  }
+  window.addEventListener('resize', schedule, options);
+  viewport?.addEventListener('resize', schedule, options);
+  viewport?.addEventListener('scroll', schedule, options);
+  code.addEventListener('focus', schedule, options);
+  fit();
+  return () => {
+    controller.abort();
+    if (frame) cancelAnimationFrame(frame);
+  };
+}
+
 // No photo, caption or other archive content is needed to render the locked state.
 export async function enter(login) {
   const gate = document.createElement('main');
@@ -69,10 +106,13 @@ export async function enter(login) {
         return;
       }
       display('pending');
+      // Dismiss the keyboard while the gallery loads, before its first layout.
+      code.blur();
       try {
         // Keep the PIN a string, including any leading zeroes. Only the server verifies it.
         const result = await login(code.value);
         code.value = '';
+        stopFitting();
         gate.remove();
         resolve(result);
       } catch (error) {
@@ -111,6 +151,7 @@ export async function enter(login) {
     gate.addEventListener('click', event => event.stopPropagation());
     display('');
     document.body.append(gate);
+    const stopFitting = fitGate(gate, code);
     code.focus({ preventScroll: true });
   });
 }

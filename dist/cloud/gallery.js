@@ -1,6 +1,6 @@
 import { categoryNames, albumCovers } from './categories.js?v=10';
 import { originalPosition } from './months.js?v=6';
-import { enter } from './gate.js?v=9';
+import { enter } from './gate.js?v=11';
 import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=10';
 import { showManager } from './manage.js?v=10';
 
@@ -183,17 +183,35 @@ function mount(archive, edited = false, query = '') {
     return {p,i,node,point:chosen.get(initial.indexOf(p.id)),x:frac(.31+i*.754877666),y:frac(.55+i*.569840296),dx:rand()*2-1,dy:rand()*2-1,depth:Math.round(rand()*95)};
   });
   fields.sort((a,b)=>(b.point?1:0)-(a.point?1:0)).forEach(f=>cloud.append(f.node));
+  const stage=el('cloud'), header=document.querySelector('header'), toolbar=el('compact');
+  const shapeWidth=ratio=>ratio>1.05 ? 1.11 : ratio<.57 ? .85 : 1;
+  // Estimate how much area this set of photos covers at a base width of one pixel.
+  const area=photos.reduce((sum,p)=>{
+    const ratio=p.width/p.height;
+    return sum+shapeWidth(ratio)**2/ratio;
+  },0);
   function layout(){
-    const W=innerWidth,H=innerHeight;
-    const phone=compact.matches&&W<=600, tablet=compact.matches&&!phone;
+    if(view)return;
+    const W=stage.clientWidth || innerWidth, H=stage.clientHeight || innerHeight;
+    const small=compact.matches, phone=small&&W<=600;
     const large=W>1480&&H>920;
-    const base=phone?clamp(W*.208,63,88):tablet?clamp(W*.098,62,92):large?clamp(W*.074,112,142):clamp(W*.075,83,104);
-    const cy=phone?H*.49:tablet?H*.475:H*.49;
+    const base=phone?clamp(W*.208,63,88):small?clamp(W*.098,62,92):large?clamp(W*.074,112,142):clamp(W*.075,83,104);
     const cx=W*.5;
-    const fieldW=phone?W*.97:tablet?W*.86:Math.min(W*(large?.636:.69), W-2*(Math.max(categoryNav.offsetWidth,monthNav.offsetWidth)+(W<=1130?41:55)),H*1.53);
-    const fieldH=phone?H*.79:tablet?H*.73:Math.min(H*.765,W*.54,large?H*.675:820);
-    const height=Math.max(125,fieldH);
-    const width=Math.max(180,fieldW);
+    let cy=H*.49, width, height, fit=base;
+    if(small){
+      // Measure the space between the two controls, including browser and safe-area insets.
+      const top=header.getBoundingClientRect().bottom+8;
+      const bottom=toolbar.getBoundingClientRect().top-8;
+      width=W*(phone ? .97 : .86);
+      height=Math.max(100,bottom-top);
+      cy=(top+bottom)/2;
+      // Keep the layered look, but limit overlap as the screen gets shorter.
+      fit=Math.sqrt(1.9*width*height/(area || 1));
+    }else{
+      const rail=Math.max(categoryNav.offsetWidth,monthNav.offsetWidth);
+      width=Math.max(180,Math.min(W*(large?.636:.69),W-2*(rail+(W<=1130?41:55)),H*1.53));
+      height=Math.max(125,Math.min(H*.765,W*.54,large?H*.675:820));
+    }
     const isYear=years.some(y=>filter===String(y)) && selection.length===photos.length;
     const filtered=Boolean(filter)&&!isYear;
     cloud.classList.toggle('filtered',filtered);
@@ -202,7 +220,8 @@ function mount(archive, edited = false, query = '') {
     for(const f of fields){
       const {node,p,i,point,depth,dx,dy}=f;
       const ratio=p.width/p.height;
-      const iw=base*(ratio>1.05?1.11:ratio<.57?.85:1);
+      const size=small ? Math.min(base,Math.max(44,fit*(point ? 1.1 : .94))) : base;
+      const iw=size*shapeWidth(ratio);
       const ih=iw/ratio;
       let x=point?point.x:.024+f.x*.952;
       let y=point?point.y:.038+f.y*.924;
@@ -217,6 +236,11 @@ function mount(archive, edited = false, query = '') {
       if(!phone&&!isYear&&point){
         px=cx+(x-.5)*(width-iw*.27);
         py=cy+(y-.5)*(height-ih*.32);
+      }
+      if(small){
+        // Leave room for the drift at the top and bottom of the composition.
+        const limit=Math.max(0,(height-ih*scale)/2-(phone?10:16));
+        py=clamp(py,cy-limit,cy+limit);
       }
       const slot=spotlight?.get(p);
       if(slot){px=cx+slot.x;py=cy+slot.y;scale=slot.w/iw}
@@ -725,12 +749,31 @@ function mount(archive, edited = false, query = '') {
     if(e.target.closest('[data-home]')){e.preventDefault();go('');return}
     if(e.target===cloud||e.target===el('cloud'))go('');
   },{signal});
-  let frame;
-  window.addEventListener('resize',()=>{
+  // A keyboard or a collapsing address bar can change the visible space without
+  // firing a window resize. Coalesce the events and avoid animating stale positions.
+  let frame, restore;
+  function scheduleLayout(){
+    if(frame!=null)return;
+    frame=requestAnimationFrame(()=>{
+      frame=null;
+      if(compact.matches && !view){
+        cloud.classList.add('resizing');
+        cancelAnimationFrame(restore);
+        restore=requestAnimationFrame(()=>cloud.classList.remove('resizing'));
+      }
+      layout();
+      positionPhoto();
+    });
+  }
+  window.addEventListener('resize',scheduleLayout,{signal});
+  window.visualViewport?.addEventListener('resize',scheduleLayout,{signal});
+  const observer=window.ResizeObserver && new ResizeObserver(scheduleLayout);
+  if(observer)for(const element of [stage,header,toolbar])observer.observe(element);
+  signal.addEventListener('abort',()=>{
+    observer?.disconnect();
     cancelAnimationFrame(frame);
-    frame=requestAnimationFrame(()=>{layout();positionPhoto()});
-  },{signal});
-  signal.addEventListener('abort',()=>cancelAnimationFrame(frame),{once:true});
+    cancelAnimationFrame(restore);
+  },{once:true});
   compact.addEventListener('change',()=>{
     closeMenu();
     calendarYear=railYear;

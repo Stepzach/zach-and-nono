@@ -25,7 +25,7 @@ gallery-theme{display:block;flex:none}
 #theme-toggle:active{transform:scale(.92)}
 @media(prefers-reduced-motion:reduce){#theme-toggle,#theme-toggle::before,#theme-toggle svg{transition:none}}
 @media(forced-colors:active){#theme-toggle{border:1px solid ButtonText}#theme-toggle::before{outline:1px solid Highlight}}
-#archive-gate{background:var(--bg);color:var(--ink);color-scheme:inherit;font-family:var(--label);padding:max(64px,calc(env(safe-area-inset-top) + 44px)) 14px 24px}
+#archive-gate{bottom:auto;height:100vh;height:100dvh;background:var(--bg);color:var(--ink);color-scheme:inherit;font-family:var(--label);padding:max(64px,calc(env(safe-area-inset-top) + 44px)) max(14px,env(safe-area-inset-right)) 24px max(14px,env(safe-area-inset-left))}
 #archive-gate gallery-theme{position:absolute;top:var(--top);right:var(--edge)}
 #archive-gate form{width:min(100%,510px);padding:clamp(18px,6vh,60px) clamp(14px,6vw,72px) clamp(32px,5vh,65px)}
 #archive-gate h1{font:500 clamp(35px,6vw,50px)/1.1 var(--title-font);letter-spacing:-.045em;color:inherit;text-shadow:none}
@@ -42,7 +42,19 @@ gallery-theme{display:block;flex:none}
 #archive-gate [data-state=wrong] .gate-slots span{box-shadow:0 0 0 1px var(--red)}
 #archive-gate #gate-message{color:var(--red);min-height:2.8em}
 #archive-gate [data-state=pending] #gate-message{color:var(--ink)}
-@media(max-height:500px){#archive-gate form{padding-block:4px}#archive-gate label{margin-top:14px}}
+/* The keyboard often changes only the visible height, leaving media queries unchanged. */
+#archive-gate:is([data-fit=compact],[data-fit=short]){padding-block:max(48px,calc(env(safe-area-inset-top) + 36px)) 12px}
+#archive-gate:is([data-fit=compact],[data-fit=short]) gallery-theme{top:max(10px,env(safe-area-inset-top));right:max(var(--edge),env(safe-area-inset-right))}
+#archive-gate:is([data-fit=compact],[data-fit=short]) form{padding-block:0}
+#archive-gate:is([data-fit=compact],[data-fit=short]) .gate-mark{display:none}
+#archive-gate:is([data-fit=compact],[data-fit=short]) label{margin:14px 0 10px}
+#archive-gate:is([data-fit=compact],[data-fit=short]) .gate-slots span{aspect-ratio:auto;height:clamp(44px,14vw,56px)}
+#archive-gate:is([data-fit=compact],[data-fit=short]) #gate-message{margin-top:9px}
+#archive-gate[data-fit=short] h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#archive-gate[data-fit=short] label{margin:0 0 7px}
+#archive-gate[data-fit=short] .gate-slots span{height:44px}
+#archive-gate[data-fit=short] #gate-message{min-height:0;margin-top:6px}
+@media(min-width:480px){#archive-gate[data-fit=short]{padding-block:max(8px,env(safe-area-inset-top)) 8px}}
 /* Gallery chrome */
 header{display:grid;grid-template-areas:"theme actions title";align-items:center;gap:14px;min-height:40px}
 header gallery-theme{grid-area:theme}
