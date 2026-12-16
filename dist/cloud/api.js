@@ -1,3 +1,4 @@
+import { categoryNames, photoCategories } from './categories.js?v=9';
 import { originalMonths } from './months.js?v=6';
 
 export const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -64,15 +65,17 @@ export function mergeArchive(albums, state) {
     if (!groups.has(name)) groups.set(name, {name, photos:[]});
     return groups.get(name);
   };
+  categoryNames.forEach(group);
   const include = (photo, category, change) => {
     if (change?.deletedAt) return;
-    const name = change?.category ?? category;
-    group(name).photos.push({
-      ...photo, category:name, caption:change?.caption ?? '',
+    const categories = photoCategories(photo.id, category, change);
+    const item = {
+      ...photo, category:categories[0], categories, caption:change?.caption ?? '',
       year:Number(change?.year ?? photo.year ?? 2026),
       month:Number(change?.month ?? photo.month ?? originalMonths[photo.id] ?? 0),
-      deletedAt: change?.deletedAt ? new Date(change.deletedAt).toISOString() : null
-    });
+      deletedAt: null
+    };
+    for (const name of categories) group(name).photos.push(item);
   };
   for (const album of albums) {
     for (const p of album.photos || []) {

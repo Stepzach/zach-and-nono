@@ -1,4 +1,4 @@
-import { api, setImage, monthNames, dateText } from './api.js?v=8';
+import { api, setImage, monthNames, dateText } from './api.js?v=9';
 import { captureDate } from './capture.js';
 import { compressPhoto } from './compress.js';
 
@@ -33,8 +33,11 @@ function image(src, alt = '') {
 
 export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
   if (document.querySelector('#photo-manager[open]')) return;
-  const names = albums.map(a => a.name).sort((a, b) => a.localeCompare(b, 'en'));
-  const library = albums.flatMap(a => a.photos.map(p => ({ ...p, category: a.name })));
+  const keyFor = name => name.trim().replace(/\s+/g,' ').replace(/’/g,"'").toLowerCase();
+  const retired = new Set(['random','at home','at home with nono','the day i fell in love',"nono's outfits",'me and nono']);
+  const names = [...new Set(albums.map(a => a.name))].filter(name => !retired.has(keyFor(name)))
+    .sort((a, b) => a.localeCompare(b, 'en'));
+  const library = [...new Map(albums.flatMap(a => a.photos.map(p => [p.id, p]))).values()];
   const queue = new Set();
   let changed = false;
   let writing = false;
@@ -42,6 +45,7 @@ export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
   let preparationCount = 0;
   let closed = false;
   let screen;
+  let openPicker;
 
   const dlg = element('dialog');
   dlg.id = 'photo-manager';
@@ -69,6 +73,11 @@ export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
   dlg.append(heading, body, footer);
   document.body.append(dlg);
   dlg.addEventListener('keydown', event => event.stopPropagation());
+  dlg.addEventListener('focusin', closeOtherPicker);
+  dlg.addEventListener('click', closeOtherPicker, true);
+  function closeOtherPicker(event) {
+    if (openPicker && !openPicker.root.contains(event.target)) openPicker.hide();
+  }
   dlg.addEventListener('click', event => {
     event.stopPropagation();
     if (event.target !== dlg || writing || queue.size) return;
@@ -142,6 +151,7 @@ export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
   }
 
   function show(name, panel, ...buttons) {
+    openPicker?.hide();
     screen = name;
     announce();
     body.replaceChildren(panel);
@@ -159,17 +169,158 @@ export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
     return input;
   }
 
+  function categoryPicker(form, item) {
+    const selected = new Set(item.categories || (item.category ? [item.category] : []));
+    const root = element('div', 'pm-field pm-categories');
+    const header = element('div', 'pm-cat-label', 'Categories');
+    const count = element('span');
+    count.setAttribute('aria-live', 'polite');
+    header.append(count);
+    const box = element('div', 'pm-cat-box');
+    const tags = element('div', 'pm-tags');
+    const trigger = button('', () => menu.hidden ? open() : hide(), 'pm-cat-toggle');
+    const menu = element('div', 'flyout pm-cat-menu');
+    menu.id = 'pm-category-options';
+    menu.hidden = true;
+    menu.setAttribute('role', 'group');
+    menu.setAttribute('aria-label', 'Select up to three categories');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-controls', menu.id);
+    trigger.append(element('span','chevron'));
+    box.append(trigger, tags);
+    const options = new Map();
+    const create = button('+ New category', () => {
+      hide();
+      creator.hidden = false;
+      custom.focus();
+    }, 'pm-cat-new');
+    const creator = element('div','pm-cat-create');
+    const custom = element('input');
+    custom.placeholder = 'New category name';
+    custom.setAttribute('aria-label', custom.placeholder);
+    custom.maxLength = 60;
+    creator.hidden = true;
+    const cancel = button('×', () => {
+      custom.value = '';
+      creator.hidden = true;
+      announce();
+      trigger.focus();
+    }, 'pm-cross');
+    cancel.setAttribute('aria-label','Cancel new category');
+    creator.append(custom, button('Add', () => { if (addCustom()) trigger.focus(); }, 'pm-link'), cancel);
+    custom.onkeydown = e => {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        if (addCustom()) trigger.focus();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cancel.click();
+      }
+    };
+    menu.append(create);
+    names.forEach(addOption);
+    root.append(header, box, menu, creator);
+    form.append(root);
+
+    function addOption(name) {
+      const option = button(name, () => {
+        if (selected.has(name)) selected.delete(name);
+        else if (selected.size < 3) selected.add(name);
+        render();
+      });
+      menu.insertBefore(option, create);
+      options.set(name, option);
+    }
+    function addCustom() {
+      const text = custom.value.trim().replace(/\s+/g,' ');
+      const key = keyFor(text);
+      if (!text || retired.has(key)) {
+        announce(text ? 'Please choose another category name.' : 'Enter a category name.', true);
+        custom.focus();
+        return false;
+      }
+      const name = [...options.keys()].find(n => keyFor(n) === key) || text;
+      if (selected.size >= 3 && !selected.has(name)) {
+        announce('Remove a category before adding another.', true);
+        return false;
+      }
+      if (!options.has(name)) addOption(name);
+      selected.add(name);
+      custom.value = '';
+      creator.hidden = true;
+      render();
+      return true;
+    }
+    function render() {
+      announce();
+      count.textContent = selected.size ? selected.size + ' of 3' : 'Up to 3';
+      trigger.setAttribute('aria-label', selected.size ? 'Categories, ' + [...selected].join(', ') : 'Choose a category');
+      tags.replaceChildren();
+      if (!selected.size) tags.append(element('span', 'pm-cat-hint', 'Choose a category'));
+      for (const name of selected) {
+        const tag = element('span', 'pm-tag');
+        const remove = button('×', () => {
+          selected.delete(name);
+          render();
+          trigger.focus({preventScroll:true});
+        });
+        remove.setAttribute('aria-label', 'Remove ' + name);
+        tag.append(element('span', '', name), remove);
+        tags.append(tag);
+      }
+      create.disabled = selected.size >= 3;
+      for (const [name, option] of options) {
+        option.setAttribute('aria-pressed', String(selected.has(name)));
+        option.disabled = selected.size >= 3 && !selected.has(name);
+      }
+    }
+    function hide() {
+      menu.hidden = true;
+      trigger.setAttribute('aria-expanded','false');
+      openPicker = null;
+    }
+    function open() {
+      if (!creator.hidden && !addCustom()) return;
+      menu.hidden = false;
+      trigger.setAttribute('aria-expanded','true');
+      openPicker = {root, hide};
+      menu.scrollIntoView({block:'nearest'});
+    }
+    root.addEventListener('keydown', event => {
+      if (creator.contains(event.target)) return;
+      if (event.key === 'Escape' && !menu.hidden) {
+        event.preventDefault();
+        hide();
+        trigger.focus();
+        return;
+      }
+      if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
+      event.preventDefault();
+      if (menu.hidden) open();
+      if (menu.hidden) return;
+      const enabled = [...menu.children].filter(b => !b.disabled);
+      const current = enabled.indexOf(event.target);
+      const last = enabled.length - 1;
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? last :
+        event.key === 'ArrowUp' ? (current <= 0 ? last : current - 1) : (current + 1) % enabled.length;
+      enabled[next].focus();
+    });
+    render();
+    return () => {
+      if (!creator.hidden && !addCustom()) return null;
+      if (selected.size < 1 || selected.size > 3) {
+        announce('Choose one to three categories.', true);
+        trigger.focus();
+        open();
+        return null;
+      }
+      return [...selected];
+    };
+  }
+
   function details(form, item = {}) {
+    const readCategories = categoryPicker(form, item);
     const group = element('div', 'pm-details');
-    const select = element('select');
-    select.required = true;
-    const choose = new Option('Choose a category', '');
-    choose.disabled = true;
-    const create = new Option('+ New category', 'new');
-    select.append(choose, create);
-    names.forEach((name, idx) => select.add(new Option(name, String(idx))));
-    const current = names.indexOf(item.category);
-    select.value = current >= 0 ? String(current) : names.length ? '' : 'new';
 
     const year = element('input');
     year.type = 'text';
@@ -184,24 +335,11 @@ export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
     month.value = String(item.month || 0);
     group.append(field('Month', month), field('Year', year));
 
-    const custom = element('input');
-    custom.required = true;
-    custom.maxLength = 60;
-    custom.pattern = '.*\\S.*';
-    const newField = field('New category name', custom);
-    function update() {
-      newField.hidden = custom.disabled = select.value !== 'new';
-    }
-    update();
-    select.onchange = () => {
-      update();
-      if (!custom.disabled) custom.focus();
+    form.append(group);
+    return () => {
+      const categories = readCategories();
+      return categories && { category: categories[0], categories, month: Number(month.value), year: Number(year.value) };
     };
-    form.append(field('Category', select), newField, group);
-    return () => ({
-      category: select.value === 'new' ? custom.value.trim() : names[Number(select.value)],
-      month: Number(month.value), year: Number(year.value)
-    });
   }
 
   const upload = element('form', 'pm-stack');
@@ -323,6 +461,7 @@ export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
     const batch = [...queue].filter(row => row.data);
     if (!batch.length) return;
     const shared = readUpload();
+    if (!shared) return;
     const { category } = shared;
     busy(true);
     progress.max = batch.length;
@@ -344,6 +483,7 @@ export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
         data.append('year', date.year);
         data.append('month', date.month);
         data.append('category', category);
+        data.append('categories', JSON.stringify(shared.categories));
         await request('photos', 'POST', data);
         changed = true;
         progress.value = index + 1;
@@ -372,7 +512,8 @@ export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
     const submit = button('Save', () => form.requestSubmit(), 'pm-primary');
     form.onsubmit = event => {
       event.preventDefault();
-      return save(path, 'PATCH', { ...read(), caption: input.value.trim() });
+      const metadata = read();
+      if (metadata) return save(path, 'PATCH', { ...metadata, caption: input.value.trim() });
     };
     const erase = button('Delete', () => {
       const confirmation = element('div', 'pm-stack');
@@ -400,7 +541,7 @@ export function showManager({ albums, photo, mode='edit', onChange, onLock }) {
     const empty = element('p', 'pm-note', 'No photos found.');
     panel.append(search, grid, empty);
     const labels = library.map((p, i) => {
-      const info = [p.caption || p.alt || 'Photo ' + (i + 1), p.category, dateText(p)].join(', ');
+      const info = [p.caption || p.alt || 'Photo ' + (i + 1), ...(p.categories || [p.category]), dateText(p)].join(', ');
       const tile = button('', () => edit(p));
       tile.append(image(p.src, info));
       tile.title = info;

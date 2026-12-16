@@ -1,7 +1,8 @@
+import { categoryNames, albumCovers } from './categories.js?v=9';
 import { originalPosition } from './months.js?v=6';
-import { enter } from './gate.js?v=8';
-import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=8';
-import { showManager } from './manage.js?v=8';
+import { enter } from './gate.js?v=9';
+import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=9';
+import { showManager } from './manage.js?v=9';
 
 const template = document.getElementById('gallery');
 let controller;
@@ -103,8 +104,7 @@ function mount(archive, edited = false, query = '') {
   "5f12cb2a7a9acfcd": "A colourful painting of boats and palm trees held up against the wall."
 };
   const initial = Object.keys(descriptions);
-  const knownAlbums = ["Exploring London with Nono","Food with Nono","Goofy Nono","Me and Nono","My Beautiful Nono","Nono's Outfits","The day I fell in love","At home with Nono"];
-  const originalIndex = a => knownAlbums.indexOf(a.name);
+  const originalIndex = a => categoryNames.indexOf(a.name);
   for (const a of archive) {
     for (const photo of a.photos) {
       photo.year = Number(photo.year || a.year || 2026);
@@ -123,13 +123,16 @@ function mount(archive, edited = false, query = '') {
   const compact = matchMedia('(max-width:919px),(max-height:559px)');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
-  const shortNames = ['Exploring London','Food','Goofy Nono','Me and Nono','My Beautiful Nono','Nono’s Outfits','The day I fell in love','At home' ];
-  const knownSlugs = ['london','food','goofy','us','beautiful','outfits','first-date','home' ];
+  const shortNames = ['Exploring London','Food'];
+  const knownSlugs = ['london','food','goofy','us','beautiful','outfits','paris','holidays'];
   const slugs = archive.map(a => knownSlugs[originalIndex(a)] || 'album-' + encodeURIComponent(a.name));
   const title = i => archive[i].name.replace("'",'’');
   const label = i => shortNames[originalIndex(archive[i])] || title(i);
   const order = () => archive.map((a,i)=>i).sort((a,b)=>label(a).localeCompare(label(b),'en'));
-  const photos = archive.flatMap((a,album) => a.photos.map(p=>({...p,album})));
+  // Index each photo once, but use every membership for browsing and filtering.
+  const photos = archive.flatMap((a,album) => a.photos.filter(p=>p.category===a.name).map(p=>({...p,album})));
+  const inAlbum = (p,slug) => p.categories.includes(archive[slugs.indexOf(slug)]?.name);
+  const categoryText = p => p.categories.map(name=>name.replace("'",'’')).join(' · ');
   // Keep the original order within each month. Use upload order for new photos.
   const chronological = [...photos].sort((a,b) =>
     b.year - a.year || b.month - a.month ||
@@ -137,7 +140,7 @@ function mount(archive, edited = false, query = '') {
     originalPosition(a.id) - originalPosition(b.id)
   );
   const years = [...new Set(photos.map(p=>p.year))].sort();
-  const caption = p => [p.caption,title(p.album),dateText(p)].filter(Boolean).join(', ');
+  const caption = p => [p.caption,categoryText(p),dateText(p)].filter(Boolean).join(', ');
   let dateFilter='',albumFilter='';
   let filter='', selection=photos, randomSet=[], gridFilter='', view='', active=null, enlarged=false, previous=null, anchor=null;
   const cloud=el('photos'), viewer=el('viewer'), page=el('page'), content=el('content');
@@ -313,10 +316,11 @@ function mount(archive, edited = false, query = '') {
       while(randomSet.length<5 && pool.length)randomSet.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
       selection=randomSet;
     }else selection=photos.filter(p=>
-      (!albumFilter||slugs[p.album]===albumFilter)&&
+      (!albumFilter||inAlbum(p,albumFilter))&&
       (!dateFilter||String(p.year)===dateFilter||monthKey(p.year,p.month)===dateFilter));
     el('empty').hidden=!!selection.length;
-    el('empty').textContent=photos.length?'No photos match both filters. Clear one to see more.':'Choose Upload to add your first photo.';
+    el('empty').textContent=!photos.length?'Choose Upload to add your first photo.':
+      albumFilter&&dateFilter?'No photos match both filters. Clear one to see more.':'No photos here yet.';
     markFilter();layout();
     el('status').textContent=countPhotos(selection.length);
   }
@@ -356,7 +360,7 @@ function mount(archive, edited = false, query = '') {
     const info=el('caption');
     info.replaceChildren();
     if(p.caption)info.append(make('strong',p.caption,'note'));
-    info.append(make('span',title(p.album),'category'),make('time',dateText(p)));
+    info.append(make('span',categoryText(p),'category'),make('time',dateText(p)));
     viewer.hidden=false;
     document.body.classList.add('viewing');
     positionPhoto();
@@ -457,7 +461,7 @@ function mount(archive, edited = false, query = '') {
     }
   },{signal});
 
-  function gridPhotos(){return photos.filter(p=>slugs[p.album]===gridFilter)}
+  function gridPhotos(){return photos.filter(p=>inAlbum(p,gridFilter))}
   function countPhotos(n){return n + (n===1?' photo':' photos')}
   function showAlbums(){
     el('page-title').textContent='Album view';
@@ -465,13 +469,16 @@ function mount(archive, edited = false, query = '') {
     const overview=make('div',null,'albums');
     for(const i of order()){
       const items=archive[i].photos;
+      if(!items.length)continue;
       const link=make('a',null,'album');
       link.href='#albums/'+slugs[i];
       const stack=make('div',null,'stack');
       stack.setAttribute('aria-hidden','true');
-      const covers=[items[0]];
-      if(items.length>1)covers.push(items[items.length-1]);
-      if(items.length>2)covers.push(items[Math.floor(items.length/2)]);
+      const front=items.find(p=>p.id===albumCovers.get(archive[i].name)) || items[0];
+      const rest=items.filter(p=>p!==front);
+      const covers=[front];
+      if(rest.length)covers.push(rest.pop());
+      if(rest.length)covers.push(rest[Math.floor(rest.length/2)]);
       for(const p of covers){
         const cover=make('img');
         cover.alt='';cover.decoding='async';setImage(cover,p.src);
@@ -482,7 +489,7 @@ function mount(archive, edited = false, query = '') {
       link.append(stack,info);
       overview.append(link);
     }
-    if(!archive.length)overview.append(make('p','Add a photo to create your first album.'));
+    if(!photos.length)overview.append(make('p','Add a photo to create your first album.'));
     content.append(overview);
   }
   const monthKey=(year,month)=>year+'-'+String(month).padStart(2,'0');
@@ -494,7 +501,7 @@ function mount(archive, edited = false, query = '') {
   let results=chronological;
   const normalise=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
     .replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-  const index=chronological.map(p=>normalise([p.caption,p.alt,p.category,label(p.album),dateText(p),
+  const index=chronological.map(p=>normalise([p.caption,p.alt,p.categories.join(' '),label(p.album),dateText(p),
     p.month?monthKey(p.year,p.month):'',p.source?.split('/').pop()].join(' ')));
   function findPhotos(){
     const text=normalise(search.value);

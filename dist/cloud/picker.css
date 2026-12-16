@@ -1,0 +1,93 @@
+/* Keep the choices inside the scrolling sheet on narrow screens. */
+#photo-manager .pm-cat-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+#photo-manager .pm-cat-label span { font-size: 13px; font-variant-numeric: tabular-nums }
+#photo-manager .pm-cat-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 6px 40px 6px 7px;
+  color: var(--ink);
+  background: var(--quiet);
+  border-radius: 12px;
+}
+#photo-manager .pm-cat-toggle {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  border-radius: inherit;
+  padding-right: 18px;
+}
+#photo-manager .pm-cat-toggle[aria-expanded="true"] { background: var(--hover) }
+#photo-manager .pm-cat-hint { padding-left: 5px; font: 400 17px/1.2 var(--title-font) }
+#photo-manager .pm-tags {
+  position: relative;
+  pointer-events: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+#photo-manager .pm-tag {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  border-radius: 9px;
+  padding-left: 10px;
+  background: var(--surface);
+  font: 400 14px/1.3 var(--label);
+  overflow-wrap: anywhere;
+}
+#photo-manager .pm-tag button {
+  pointer-events: auto;
+  flex: 0 0 34px;
+  border-radius: 9px;
+  min-height: 34px;
+  color: var(--muted);
+  font: 300 21px/1 var(--label);
+}
+#photo-manager .pm-tag button:hover { color: var(--ink); background: var(--hover) }
+#photo-manager .pm-cat-menu {
+  max-height: clamp(132px, 32dvh, 274px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scroll-margin-block: 6px;
+}
+#photo-manager .pm-cat-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border-radius: 12px;
+  text-align: left;
+  padding: 12px 14px 10px;
+  font: 400 17px/1.2 var(--title-font);
+  overflow-wrap: anywhere;
+}
+#photo-manager .pm-cat-menu button:is(:enabled:hover, :focus-visible, [aria-pressed="true"]) {
+  background: var(--quiet);
+}
+#photo-manager .pm-cat-menu [aria-pressed="true"]::after {
+  content: "";
+  flex: 0 0 10px;
+  height: 5px;
+  margin-left: auto;
+  transform: translateY(-3px) rotate(-45deg);
+  border-left: 1.6px solid;
+  border-bottom: 1.6px solid;
+}
+#photo-manager .pm-cat-menu .pm-cat-new, #photo-manager .pm-cat-create .pm-link { color: var(--accent) }
+#photo-manager .pm-cat-create {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#photo-manager .pm-cat-create .pm-link { min-width: 44px }
