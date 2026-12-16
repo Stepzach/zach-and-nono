@@ -1,5 +1,5 @@
-import { api, setImage, monthNames, dateText } from './api.js?v=12';
-import { canonicalCategory } from './categories.js?v=12';
+import { api, setImage, monthNames, dateText } from './api.js?v=14';
+import { canonicalCategory } from './categories.js?v=14';
 import { captureDate } from './capture.js';
 import { compressPhoto } from './compress.js';
 
@@ -14,6 +14,14 @@ function button(text, action, className = '') {
   const node = element('button', className, text);
   node.type = 'button';
   node.addEventListener('click', action);
+  return node;
+}
+
+function headerButton(label, action, className, path) {
+  const node = button('', action, className);
+  node.setAttribute('aria-label', label);
+  node.title = label;
+  node.innerHTML = `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
   return node;
 }
 
@@ -54,10 +62,7 @@ export function showManager({ albums, mode='edit', onChange }) {
   const heading = element('div', 'pm-heading');
   const title = element('h2', '', 'Edit photos');
   title.id = 'pm-title';
-  const close = button('×', () => dlg.close(), 'pm-cross');
-  close.setAttribute('aria-label', 'Close');
-  heading.append(title, close);
-
+  const close = headerButton('Close', () => dlg.close(), 'pm-cross', 'M4.5 4.5l15 15m0-15-15 15');
 
   const body = element('div', 'pm-body');
   const footer = element('div', 'pm-footer');
@@ -128,7 +133,7 @@ export function showManager({ albums, mode='edit', onChange }) {
   function busy(value) {
     writing = value;
     close.disabled = value;
-    body.inert = actions.inert = value;
+    heading.inert = body.inert = actions.inert = value;
     body.setAttribute('aria-busy', String(value));
     if (!value) progress.hidden = true;
   }
@@ -180,6 +185,7 @@ export function showManager({ albums, mode='edit', onChange }) {
     actions.replaceChildren(...buttons);
     footer.hidden = !buttons.length;
     title.textContent = name==='upload' ? 'Upload photos' : 'Edit photos';
+    heading.replaceChildren(title, close);
   }
 
   function caption(value = '') {
@@ -533,11 +539,8 @@ export function showManager({ albums, mode='edit', onChange }) {
       preview.width = item.width;
       preview.height = item.height;
     }
-    const back = button('', goBack, 'pm-back');
-    back.setAttribute('aria-label', 'All photos');
-    back.title = 'All photos';
-    back.innerHTML = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>';
-    wrap.append(back, preview);
+    const back = headerButton('All photos', goBack, 'pm-back', 'M20 12H4m7-7-7 7 7 7');
+    wrap.append(preview);
     const input = caption(item.caption);
     form.append(wrap, field('Note', input));
     const read = details(form, item);
@@ -554,13 +557,17 @@ export function showManager({ albums, mode='edit', onChange }) {
         element('p', 'pm-note', 'This removes it from the gallery for everyone. You can’t undo this.'));
       const cancel = button('Cancel', () => {
         wrap.append(preview);
-        show('edit', form, erase, submit);
+        showForm();
         erase.focus();
       }, 'pm-link');
       show('edit', confirmation, cancel, button('Delete', () => save(path, 'DELETE'), 'pm-primary pm-danger'));
       cancel.focus();
     }, 'pm-delete');
-    show('edit', form, erase, submit);
+    function showForm() {
+      show('edit', form, erase, submit);
+      heading.prepend(back);
+    }
+    showForm();
     back.focus({ preventScroll: true });
   }
 

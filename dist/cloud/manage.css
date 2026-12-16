@@ -50,7 +50,6 @@
 #photo-manager :focus-visible { outline: 2px solid var(--pm-muted); outline-offset: 2px }
 #photo-manager :disabled,
 #photo-manager .pm-actions[inert] { opacity: .55; cursor: default }
-#photo-manager .pm-heading,
 #photo-manager .pm-actions,
 #photo-manager .pm-tabs,
 #photo-manager .pm-row {
@@ -58,12 +57,26 @@
   align-items: center;
   gap: 12px;
 }
-#photo-manager .pm-heading,
 #photo-manager .pm-actions { justify-content: space-between }
 #photo-manager .pm-heading {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
   flex: none;
-  padding: 14px calc(var(--pm-pad) - 11px) 7px var(--pm-pad);
+  padding: 14px calc(var(--pm-pad) - 11px) 7px;
 }
+#photo-manager .pm-heading h2 { grid-area: 1 / 2; text-align: center; padding-top: .12em }
+#photo-manager .pm-heading .pm-back { grid-area: 1 / 1 }
+#photo-manager .pm-heading .pm-cross { grid-area: 1 / 3 }
+#photo-manager .pm-heading button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--pm-ink);
+}
+#photo-manager .pm-heading button:hover { background: var(--quiet) }
 #photo-manager .pm-cross {
   flex: 0 0 44px;
   width: 44px;
@@ -187,26 +200,10 @@
   gap: clamp(10px, 1.8dvh, 16px);
 }
 #photo-manager .pm-preview-wrap {
-  position: relative;
   justify-self: center;
   width: calc(var(--pm-ratio,1) * var(--pm-preview-height));
-  max-width: calc(100% - 54px);
-  margin-top: 9px;
+  max-width: 100%;
 }
-#photo-manager .pm-back {
-  position: absolute;
-  top: -7px;
-  left: -26px;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  color: var(--pm-ink);
-  background: var(--surface);
-  border-radius: 50%;
-  box-shadow: var(--shade);
-}
-#photo-manager .pm-back:hover { background: var(--quiet) }
 #photo-manager .pm-edit-preview {
   display: block;
   margin-inline: auto;

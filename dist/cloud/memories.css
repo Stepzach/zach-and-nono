@@ -89,6 +89,13 @@ header h1{grid-area:title;color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 va
 .filter-pair{display:flex;align-items:center;min-width:0}
 .filter-pair>button:first-child{min-width:0}
 .filter-pair .clear,.rail .clear{display:grid;place-items:center;color:var(--ink);width:26px;height:28px;flex:none;font:300 21px/1 var(--label);padding:0}
+@media(min-width:920px) and (min-height:560px){
+ /* Reserve a clear button to the left of every label so selection never resizes the rail. */
+ #categories .filter-pair{display:grid;grid-template-columns:26px minmax(0,auto);justify-content:end}
+ #categories [data-filter]{text-align:right;padding-inline:0}
+ #categories .filter-pair [data-filter]{grid-area:1/2;font-weight:400}
+ #categories .clear{grid-area:1/1;height:100%}
+}
 /* Give both rails the same rhythm, including on short laptop screens. */
 #month-rail{left:var(--edge);min-width:6.8em;overflow:visible}
 #month-rail .filter-pair{height:min(calc(1.2em + var(--space)),calc((100dvh - 162px)/14))}
@@ -101,16 +108,16 @@ header h1{grid-area:title;color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 va
 #months.open{display:block;position:fixed;left:var(--edge);top:50%;transform:translateY(-50%);width:min(300px,90vw);max-height:84dvh;overflow:auto;z-index:32;padding:12px}
 #scrim{display:block;background:#16162116;inset:0;position:fixed;z-index:25}
 .calendar-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-.calendar-head button,#months #reset-month{height:38px;min-width:40px;text-align:center;border-radius:10px;font-size:24px}
+.calendar-head button{height:38px;min-width:40px;text-align:center;border-radius:10px;font-size:24px}
 #calendar-year{font:500 21px var(--title-font);padding:4px 12px 0}
 #month-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
-#month-grid button,#months #reset-month{border-radius:10px;text-align:center;font:400 15px/1 var(--label);min-height:42px}
+#month-grid button{border-radius:10px;text-align:center;font:400 15px/1 var(--label);min-height:42px}
 #month-grid button:disabled{color:var(--muted);opacity:.47;cursor:default}
 #months #month-grid [aria-pressed=true]{background:var(--ink);color:var(--bg)}
-#months #reset-month{width:100%;color:var(--accent);margin-top:5px}
 #compact{background:var(--surface);border:0;box-shadow:var(--shade)}
 #compact .filter-pair{flex:1.28;justify-content:center;border-radius:11px;background:var(--quiet);overflow:hidden}
 #compact button{background:var(--quiet);color:var(--ink);font:400 15px/1 var(--label)}
+#compact [data-menu=categories]{overflow-wrap:anywhere;text-wrap:balance;line-height:1.15}
 #compact .clear{flex:0 0 27px;font-size:21px}
 #compact .selected,#compact [aria-expanded=true],#compact [aria-pressed=true]{background:var(--hover);color:var(--ink)}
 @media(max-width:919px),(max-height:559px){
@@ -165,10 +172,18 @@ header h1{grid-area:title;color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 va
 #found:empty{display:none}
 #found{white-space:nowrap}
 #no-results{text-align:center;margin:64px 0}
-#caption{display:grid;gap:3px;margin-top:12px;width:max(100%,300px);max-height:14dvh;line-height:1.1}
+#caption{display:grid;gap:6px;margin-top:12px;width:max(100%,320px);max-height:clamp(82px,14dvh,96px);line-height:1.1}
 #caption .note{font-size:22px;margin-bottom:2px}
-#caption .category{font:400 16px var(--title-font)}
-#caption .category:first-child{font-size:21px}
+#caption .photo-tags{display:flex;justify-content:center;flex-wrap:wrap;gap:5px;list-style:none;margin:0;padding:0;min-width:0}
+#caption .category{
+ max-width:100%;overflow-wrap:anywhere;border:1px solid var(--line);
+ border-color:color-mix(in srgb,var(--ink) 19%,transparent);
+ border-radius:11px;background:transparent;padding:7px 10px 5px;
+ font:400 14px/1 var(--title-font);letter-spacing:0
+}
+@media(max-width:600px),(max-height:559px){
+ #caption .category{font-size:13px;padding:6px 9px 4px}
+}
 #caption,#dismiss{color:var(--ink);text-shadow:none}
 #caption time{color:var(--muted);font-size:13px}
 #viewer,body.viewing:not(.reading) #viewer{background:var(--bg)}

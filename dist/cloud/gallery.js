@@ -1,8 +1,8 @@
-import { categoryNames, albumCovers } from './categories.js?v=12';
+import { categoryNames, albumCovers } from './categories.js?v=14';
 import { originalPosition } from './months.js?v=6';
 import { enter } from './gate.js?v=11';
-import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=12';
-import { showManager } from './manage.js?v=12';
+import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=14';
+import { showManager } from './manage.js?v=14';
 
 // Only keyboard navigation needs a focus ring. A tap can also move focus in a dialog.
 document.addEventListener('pointerdown',event=>{
@@ -326,13 +326,13 @@ function mount(archive, edited = false, query = '') {
       const date=b.dataset.menu==='months';
       b.classList.toggle('selected',!!(date?dateFilter:albumFilter));
       if(date)b.textContent=dateFilter?(monthNames[Number(dateFilter.slice(5))-1]?.slice(0,3)||'')+' '+dateFilter.slice(0,4):'Months';
+      else b.textContent=albumFilter?title(slugs.indexOf(albumFilter)):'Categories';
     });
     all('[data-clear]').forEach(b=>{
       const selected=b.dataset.clear==='date'?dateFilter:albumFilter;
       b.hidden=!selected || (!!b.dataset.slug && b.dataset.slug!==selected);
       if(b.id==='clear-year')b.hidden=!selected || selected.length!==4;
     });
-    el('reset-month').hidden=!dateFilter;
   }
   function applyFilter(val){
     if(val==='random'){go('random');return}
@@ -401,7 +401,10 @@ function mount(archive, edited = false, query = '') {
     const info=el('caption');
     info.replaceChildren();
     if(p.caption)info.append(make('strong',p.caption,'note'));
-    info.append(make('span',categoryText(p),'category'),make('time',dateText(p)));
+    const tags=make('ul',null,'photo-tags');
+    for(const name of p.categories)tags.append(make('li',name.replace("'",'’'),'category'));
+    info.append(tags,make('time',dateText(p)));
+    info.scrollTop=0;
     viewer.hidden=false;
     document.body.classList.add('viewing');
     positionPhoto();
