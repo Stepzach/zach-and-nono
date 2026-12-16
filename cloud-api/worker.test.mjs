@@ -80,7 +80,7 @@ function fixture(t) {
     const headers = new Headers({
       Origin: origin,
       'CF-Connecting-IP': '192.0.2.15',
-      'X-Gallery': '1',
+      'X-Gallery': '1', 'X-Confirm-Delete':'permanent',
     });
     if (token) headers.set('Authorization', 'Bearer ' + token);
     if (body != null && !(body instanceof FormData)) {
@@ -164,7 +164,7 @@ test('repeated wrong PINs trigger throttling after six attempts', async t => {
   await login();
 });
 
-test('editing and restoring a pre-existing photo preserves its metadata', async t => {
+test('a deleted original stays excluded', async t => {
   const { login } = fixture(t);
   const call = await login();
   const path = 'photos/' + ORIGINAL;
@@ -174,13 +174,12 @@ test('editing and restoring a pre-existing photo preserves its metadata', async 
   await expectOK(await call('DELETE', path));
   const deleted = await checkPhoto(call, ORIGINAL, details);
   assert(deleted.deletedAt >= since && deleted.deletedAt <= Date.now());
-  await expectOK(await call('POST', path + '/restore'));
-  const restored = await checkPhoto(call, ORIGINAL, details);
-  assert(!restored.deletedAt);
+  assert.equal((await call('POST', path + '/restore')).status,404);
+  assert.equal((await call('PATCH',path,details)).status,404);
 });
 
-test('multipart upload preserves both WebP files and supports shared editing, trash and restore', async t => {
-  const { login, request } = fixture(t);
+test('multipart upload preserves both WebP files and supports shared edits and immediate deletion', async t => {
+  const { login, request, env } = fixture(t);
   const call = await login();
   const response = await expectOK(await call('POST', 'photos', multipart()));
   const { id } = await response.json();
@@ -199,14 +198,10 @@ test('multipart upload preserves both WebP files and supports shared editing, tr
   await expectOK(await second('PATCH', path, updated));
   await checkPhoto(call, id, { ...updated, uploaded: 1 });
   await expectOK(await second('DELETE', path));
-  assert((await checkPhoto(call, id, updated)).deletedAt > 0);
-  assert.equal((await call('GET', 'media/' + id + '/full')).status, 404);
-  const cached = await expectOK(await call('GET', 'media/' + id + '/thumb'));
-  assert.deepEqual(Buffer.from(await cached.arrayBuffer()), THUMB);
-  await expectOK(await call('POST', path + '/restore'));
-  assert(!(await checkPhoto(second, id, updated)).deletedAt);
-  const image = await expectOK(await second('GET', 'media/' + id + '/full'));
-  assert.deepEqual(Buffer.from(await image.arrayBuffer()), FULL);
+  assert.equal((await photos(call)).length,0);
+  assert.equal(env.PHOTOS.entries.size,0);
+  for (const kind of ['full','thumb']) assert.equal((await call('GET','media/'+id+'/'+kind)).status,404);
+  assert.equal((await call('POST',path+'/restore')).status,404);
 });
 
 test('invalid uploads leave no persistent image data', async t => {
@@ -249,28 +244,6 @@ test('sessions expire and changing the PIN invalidates existing tokens', async t
   assert.equal((await other('GET', 'state')).status, 401);
 });
 
-test('after 30 days uploads are purged while original deletions remain recorded', async t => {
-  const { login, env } = fixture(t);
-  let now = Date.UTC(2026, 0, 1);
-  t.mock.method(Date, 'now', () => now);
-  const call = await login();
-  const uploaded = await expectOK(await call('POST', 'photos', multipart()));
-  const { id } = await uploaded.json();
-  for (const key of [id, ORIGINAL]) await expectOK(await call('DELETE', 'photos/' + key));
-  assert.equal(env.PHOTOS.entries.size, 2);
-  now += 30 * 24 * 60 * 60 * 1000 + 1;
-  const next = await login();
-  assert.equal((await next('GET', 'media/' + id + '/thumb')).status, 404);
-  for (const key of [id, ORIGINAL]) {
-    assert.equal((await next('POST', 'photos/' + key + '/restore')).status, 404);
-  }
-  const records = await photos(next);
-  assert.equal(records.length, 1);
-  assert.equal(records[0].id, ORIGINAL);
-  assert(records[0].deletedAt);
-  assert.equal(env.PHOTOS.entries.size, 0);
-});
-
 test('failed second upload removes the partial file and adds no catalogue entry', async t => {
   const { login, env } = fixture(t);
   const call = await login();
@@ -284,25 +257,10 @@ test('failed second upload removes the partial file and adds no catalogue entry'
   assert.deepEqual(await photos(call), []);
 });
 
-test('bulk dating migrates an existing database and preserves other changes', async t => {
-  const {request,login,env}=fixture(t);
-  env.DB.prepare('CREATE TABLE photos (id TEXT PRIMARY KEY, uploaded INTEGER DEFAULT 0, caption TEXT, category TEXT, year INTEGER, width INTEGER, height INTEGER, createdAt INTEGER, deletedAt INTEGER)').run();
+test('single photo dates remain editable',async t=>{
+  const {login}=fixture(t);
   const call=await login();
-  const {id}=await (await expectOK(await call('POST','photos',multipart({...details,month:5})))).json();
-  await checkPhoto(call,id,{month:5});
-  const batch={ids:[id,ORIGINAL],month:9,year:2025};
-  assert.equal((await request('PATCH','dates',batch)).status,401);
-  assert.equal((await call('PATCH','dates',{...batch,month:13})).status,400);
-  assert.equal((await expectOK(await call('PATCH','dates',batch))).status,200);
-  await checkPhoto(call,id,{...details,month:9,year:2025});
-  await checkPhoto(call,ORIGINAL,{month:9,year:2025});
-  await expectOK(await call('DELETE','photos/'+ORIGINAL));
-  const updates=[{id,month:6,year:2026},{id:ORIGINAL,month:8,year:2026},{id:'a'.repeat(32),month:4,year:2026}];
-  const saved=await (await expectOK(await call('PATCH','dates',{updates}))).json();
-  assert.equal(saved.saved,1);
-  await expectOK(await call('POST','photos/'+ORIGINAL+'/restore'));
-  await checkPhoto(call,ORIGINAL,{month:9,year:2025});
-  await checkPhoto(call,id,{month:6,year:2026});
-  await expectOK(await call('PATCH','photos/'+id,{...details,month:11}));
-  await checkPhoto(call,id,{month:11,year:2026});
+  await expectOK(await call('PATCH','photos/'+ORIGINAL,{...details,month:7}));
+  await checkPhoto(call,ORIGINAL,{...details,month:7});
+  assert.equal((await call('PATCH','dates',{})).status,404);
 });

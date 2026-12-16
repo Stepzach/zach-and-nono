@@ -61,25 +61,6 @@ function fields(input) {
   return [caption, category, Number(input.year), m];
 }
 
-async function saveDates(req, db) {
-  const data = await smallJSON(req);
-  const updates = data?.updates ?? (Array.isArray(data?.ids) ?
-    data.ids.map(id => ({id, month:data.month, year:data.year})) : []);
-  if (!Array.isArray(updates) || updates.length === 0 || updates.length > 200 ||
-      updates.some(p => typeof p?.id !== 'string' || !/^([a-f0-9]{16}|[a-f0-9]{32})$/.test(p.id) ||
-        !Number.isInteger(p.month) || p.month < 1 || p.month > 12 ||
-        !Number.isInteger(p.year) || p.year < 1000 || p.year > 9999)) return invalid();
-  // One atomic statement for a mixed batch. Never resurrect deleted photos or
-  // overwrite captions and categories when all that's changing is a date.
-  const result = await db.prepare(
-    "INSERT INTO photos(id,year,month) " +
-    "SELECT json_extract(value,'$.id'),json_extract(value,'$.year'),json_extract(value,'$.month') " +
-    "FROM json_each(?) WHERE length(json_extract(value,'$.id'))=16 OR " +
-    "EXISTS(SELECT 1 FROM photos WHERE id=json_extract(value,'$.id') AND uploaded=1) " +
-    "ON CONFLICT(id) DO UPDATE SET year=excluded.year,month=excluded.month WHERE photos.deletedAt IS NULL"
-  ).bind(JSON.stringify(updates)).run();
-  return json({saved:result.meta.changes});
-}
 // Inspect the image data instead of trusting the filename or the browser's MIME field.
 function format(b) {
   if (b.length < 20) return '';
@@ -118,13 +99,14 @@ async function upload(req, env, now) {
   }
   return json({id}, 201);
 }
+async function purge(env, id) {
+  await Promise.all(['full','thumb'].map(kind => env.PHOTOS.delete(id + '/' + kind)));
+  await env.DB.prepare('DELETE FROM photos WHERE id=? AND uploaded=1 AND deletedAt IS NOT NULL').bind(id).run();
+}
 async function cleanup(env, cutoff) {
   // Always retain a tombstone for an original, so that the static album cannot re-add it.
   const rows = await env.DB.prepare('SELECT id FROM photos WHERE uploaded=1 AND deletedAt<=? LIMIT 8').bind(cutoff).all();
-  for (const {id} of rows.results) {
-    await Promise.all(['full','thumb'].map(kind => env.PHOTOS.delete(id + '/' + kind)));
-    await env.DB.prepare('DELETE FROM photos WHERE id=? AND deletedAt<=?').bind(id, cutoff).run();
-  }
+  for (const {id} of rows.results) await purge(env,id);
 }
 async function route(req, env, ctx) {
   const path = new URL(req.url).pathname, method = req.method, now = Date.now();
@@ -158,33 +140,31 @@ async function route(req, env, ctx) {
     return json({ok:true});
   }
   if (path === '/api/state' && method === 'GET') {
-    const rows = await db.prepare('SELECT * FROM photos WHERE uploaded=0 OR deletedAt IS NULL OR deletedAt>? ORDER BY createdAt DESC').bind(cutoff).all();
+    const rows = await db.prepare('SELECT * FROM photos WHERE uploaded=0 OR deletedAt IS NULL ORDER BY createdAt DESC').all();
     ctx.waitUntil(cleanup(env, cutoff));
-    return json({photos:rows.results, cutoff});
+    return json({photos:rows.results});
   }
-  if (path === '/api/dates' && method === 'PATCH') return saveDates(req, db);
   if (path === '/api/photos' && method === 'POST') return upload(req, env, now);
   const media = /^\/api\/media\/([a-f0-9]{32})\/(thumb|full)$/.exec(path);
   if (media && method === 'GET') {
     const row = await db.prepare('SELECT deletedAt FROM photos WHERE id=? AND uploaded=1').bind(media[1]).first();
-    if (!row || (row.deletedAt && (media[2] === 'full' || row.deletedAt <= cutoff))) return missing();
+    if (!row || row.deletedAt) return missing();
     const buffer = await env.PHOTOS.get(media[1] + '/' + media[2], 'arrayBuffer');
     if (!buffer) return missing();
     const type = format(new Uint8Array(buffer));
     if (!type) return missing();
     return new Response(buffer, {headers: {'Content-Type':type}});
   }
-  const match = /^\/api\/photos\/([a-f0-9]{16}|[a-f0-9]{32})(\/restore)?$/.exec(path);
+  const match = /^\/api\/photos\/([a-f0-9]{16}|[a-f0-9]{32})$/.exec(path);
   if (!match) return missing();
   const id = match[1];
   let op;
-  if (match[2] && method === 'POST') {
-    op = db.prepare('UPDATE photos SET deletedAt=NULL WHERE id=? AND deletedAt>?').bind(id, cutoff);
-  } else if (!match[2] && method === 'DELETE') {
+  if (method === 'DELETE') {
+    if (req.headers.get('X-Confirm-Delete') !== 'permanent') return fail(409, 'Refresh the gallery before deleting.');
     op = id.length === 16
       ? db.prepare('INSERT INTO photos(id,deletedAt) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET deletedAt=excluded.deletedAt WHERE photos.deletedAt IS NULL').bind(id, now)
-      : db.prepare('UPDATE photos SET deletedAt=? WHERE id=? AND deletedAt IS NULL').bind(now, id);
-  } else if (!match[2] && method === 'PATCH') {
+      : db.prepare('UPDATE photos SET deletedAt=1 WHERE id=? AND deletedAt IS NULL').bind(id);
+  } else if (method === 'PATCH') {
     const meta = fields(await smallJSON(req));
     if (!meta) return invalid();
     op = id.length === 16
@@ -192,6 +172,10 @@ async function route(req, env, ctx) {
       : db.prepare('UPDATE photos SET caption=?,category=?,year=?,month=? WHERE id=? AND deletedAt IS NULL').bind(...meta, id);
   } else return missing();
   const result = await op.run();
+  // New deletions are final. If KV is unavailable, the next state read retries the purge.
+  if (result.meta.changes && method==='DELETE' && id.length===32) {
+    await purge(env,id).catch(()=>{});
+  }
   return result.meta.changes ? json({ok:true}) : missing();
 }
 export default {
@@ -202,7 +186,7 @@ export default {
     const h = response.headers;
     h.set('Access-Control-Allow-Origin', origin);
     h.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
-    h.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Gallery');
+    h.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Gallery, X-Confirm-Delete');
     h.set('Access-Control-Max-Age', '600');
     h.set('Cache-Control', 'private, no-store');
     h.set('X-Content-Type-Options', 'nosniff');
