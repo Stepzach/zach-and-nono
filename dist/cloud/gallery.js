@@ -233,9 +233,9 @@
     const large=W>1480&&H>920;
     const base=phone?clamp(W*.208,63,88):tablet?clamp(W*.098,62,92):large?clamp(W*.074,112,142):clamp(W*.075,83,104);
     const cy=phone?H*.49:tablet?H*.475:H*.49;
-    const cx=compact.matches?W*.5:W*.49;
-    const fieldW=phone?W*.97:tablet?W*.86:Math.min(W*.69, W-2*(categoryNav.offsetWidth+(W<=1130?41:55)),H*1.53);
-    const fieldH=phone?H*.79:tablet?H*.73:Math.min(H*.765,W*.54,large?H*.73:820);
+    const cx=W*.5;
+    const fieldW=phone?W*.97:tablet?W*.86:Math.min(W*(large?.636:.69), W-2*(categoryNav.offsetWidth+(W<=1130?41:55)),H*1.53);
+    const fieldH=phone?H*.79:tablet?H*.73:Math.min(H*.765,W*.54,large?H*.675:820);
     const height=Math.max(125,fieldH);
     const width=Math.max(180,fieldW);
     const isYear=years.some(y=>filter===String(y)) && selection.length===photos.length;
@@ -278,24 +278,38 @@
     }
   }
 
-  // Scatter the selected set over the same area while keeping each image reachable.
+  // Start each selection in place. Move a photo away from a neighbour only when
+  // their overlap would obscure the centre, leaving the cloud loosely scattered.
   function arrangeSelection(w,h,items,base,phone){
     const points=new Map(), n=items.length;
     const avg=items.reduce((v,p)=>v+p.height/p.width,0)/n;
-    const cols=clamp(Math.round(Math.sqrt(n*w*avg/h)),1,n);
-    const rows=Math.ceil(n/cols), cellW=w/cols, cellH=h/rows;
     const prng=rng(24+n*44+items[0].width);
-    const scaleMax=base*(phone?1.46:1.52);
-    items.forEach((p,i)=>{
-      const j=Math.floor(i/cols),rCount=Math.min(cols,n-j*cols);
-      const ratio=p.width/p.height;
-      const scale=Math.min(scaleMax,cellW*1.04,cellH*ratio*1.16);
-      const x=(((i%cols)+.5)/rCount-.5)*w;
-      const y=((j+.5)/rows-.5)*h;
-      const jitterX=(prng()-.5)*Math.min(cellW*.32,scale*.66);
-      const jitterY=(prng()-.5)*Math.min(cellH*.43,scale*.98);
-      points.set(p,{x:clamp(x+jitterX,-(w-scale)/2,(w-scale)/2),y:clamp(y+jitterY,-(h-scale/ratio)/2,(h-scale/ratio)/2),w:scale});
-    });
+    const size=Math.min(base*(phone?1.46:1.49),Math.sqrt(1.14*w*h/(n*avg)));
+    const positions=new Map(fields.map(f=>[f.p,f.point||f]));
+    for(const p of items){
+      const origin=positions.get(p);
+      const ratio=p.height/p.width;
+      const iw=Math.min(size,w*.8,h*.8/ratio), ih=iw*ratio;
+      const roomX=Math.max(0,(w-iw)/2),roomY=Math.max(0,(h-ih)/2);
+      const ax=clamp((origin.x-.5)*w,-roomX,roomX);
+      const ay=clamp((origin.y-.5)*h,-roomY,roomY);
+      let best=Infinity, result;
+      for(let k=0;k<180;k++){
+        const x=k?(prng()*2-1)*roomX:ax;
+        const y=k?(prng()*2-1)*roomY:ay;
+        let cost=((x-ax)/w)**2+((y-ay)/h)**2;
+        for(const other of points.values()){
+          const dx=Math.abs(x-other.x)/((other.w+iw)*.5);
+          const dy=Math.abs(y-other.y)/((other.h+ih)*.5);
+          const distance=Math.max(dx,dy);
+          // Keep the focus of each portrait clear, especially on small displays.
+          cost+=Math.max(0,.96-distance)**2*5+Math.max(0,.64-distance)**2*70;
+        }
+        if(cost<best){best=cost;result={x,y,w:iw,h:ih}}
+        if(cost===0)break;
+      }
+      points.set(p,result);
+    }
     return points;
   }
   function filterButton(key,name){
