@@ -264,3 +264,55 @@ test('single photo dates remain editable',async t=>{
   await checkPhoto(call,ORIGINAL,{...details,month:7});
   assert.equal((await call('PATCH','dates',{})).status,404);
 });
+
+test('migrates old single-category data without overwriting it or assigning explicit tags', async t => {
+  const { env, login } = fixture(t);
+  env.DB.exec('CREATE TABLE photos (id TEXT PRIMARY KEY, uploaded INTEGER DEFAULT 0, caption TEXT, category TEXT, year INTEGER, width INTEGER, height INTEGER, createdAt INTEGER, deletedAt INTEGER)');
+  env.DB.prepare('INSERT INTO photos(id,category,caption,year) VALUES(?,?,?,?)')
+    .bind(ORIGINAL, 'At home with Nono', 'Dinner', 2026).run();
+  const call = await login();
+  await checkPhoto(call, ORIGINAL, { category: 'At home with Nono', categories: null, caption: 'Dinner', year: 2026, month: null });
+  await expectOK(await call('PATCH','photos/' + ORIGINAL, { ...details, category: 'Me and Nono', month: 9 }));
+  const after = await checkPhoto(call, ORIGINAL, { category: 'Together', month: 9 });
+  assert.deepEqual(after.categories, ['Together']);
+});
+
+test('upload and edit retain ordered categories across sessions on both originals and uploads', async t => {
+  const { login } = fixture(t);
+  const first = await login();
+  const second = await login();
+  const categories = ['Exploring Paris', 'Together', 'Holidays'];
+  const form = multipart({ ...details, category: categories[0], categories: JSON.stringify(categories) });
+  const { id } = await (await expectOK(await first('POST', 'photos', form))).json();
+  const stored = await checkPhoto(second, id, { category: categories[0] });
+  assert.deepEqual(stored.categories, categories);
+  for (const photoId of [id, ORIGINAL]) {
+    const path = 'photos/' + photoId;
+    await expectOK(await second('PATCH', path, { ...details, category: 'Outfits', categories: ['Nono’s Outfits', 'Me and Nono'] }));
+    const pair = await checkPhoto(first, photoId, { category: 'Outfits' });
+    assert.deepEqual(pair.categories, ['Outfits', 'Together']);
+    await expectOK(await first('PATCH', path, { ...details, categories: [details.category] }));
+    const single = await checkPhoto(second, photoId, details);
+    assert.deepEqual(single.categories, [details.category]);
+  }
+});
+
+test('enforces unique active categories, a valid primary and the three-category limit before storing data', async t => {
+  const { login, env } = fixture(t);
+  const call = await login();
+  for (const categories of [
+    null, 'single', [], [''], ['   '], [false], ['a'.repeat(61)],
+    ['Outfits', 'Together', 'Exploring Paris', 'Holidays'], ['Together', 'me and nono'],
+    ['Outfits', ' OUTFITS '], ['At home'], ['At home with Nono'], ['The day I fell in love'],
+    ['Together', 'random'], ['Outfits', null]
+  ]) {
+    const item = { ...details, category: categories?.[0], categories };
+    assert.equal((await call('PATCH', 'photos/' + ORIGINAL, item)).status, 400);
+    const form = multipart({ ...item, categories: JSON.stringify(categories) });
+    assert.equal((await call('POST', 'photos', form)).status, 400);
+  }
+  assert.equal((await call('PATCH', 'photos/' + ORIGINAL, { ...details, categories: ['Holidays'] })).status, 400);
+  assert.equal((await call('POST', 'photos', multipart({ ...details, categories: 'invalid json' }))).status, 400);
+  assert.equal(env.PHOTOS.entries.size, 0);
+  assert.deepEqual(await photos(call), []);
+});

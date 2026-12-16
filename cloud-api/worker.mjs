@@ -5,13 +5,13 @@ const windowMs = 600000;
 const schema = [
   'CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS attempts (scope TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, uploaded INTEGER DEFAULT 0, caption TEXT, category TEXT, year INTEGER, month INTEGER, width INTEGER, height INTEGER, createdAt INTEGER, deletedAt INTEGER)',
+  'CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, uploaded INTEGER DEFAULT 0, caption TEXT, category TEXT, categories TEXT, year INTEGER, month INTEGER, width INTEGER, height INTEGER, createdAt INTEGER, deletedAt INTEGER)',
   'CREATE INDEX IF NOT EXISTS bin ON photos(deletedAt)'
 ];
 let ready = false;
 const json = (data, status = 200) => Response.json(data, {status});
 const fail = (status, error) => json({error}, status);
-const invalid = () => fail(400, 'Check the label, year and category.');
+const invalid = () => fail(400, 'Check the note and date, and choose one to three categories.');
 const denied = () => fail(401, 'Enter the gallery code.');
 const missing = () => fail(404, 'Photo not found. Refresh the gallery.');
 const random = () => crypto.randomUUID().replaceAll('-', '');
@@ -51,14 +51,31 @@ async function signIn(req, env, now) {
   ]);
   return json({token, expires});
 }
+function categoryName(value) {
+  if (typeof value !== 'string') return '';
+  const name = value.trim().replace(/\s+/g, ' ');
+  if (name.length > 60) return '';
+  switch (name.toLowerCase().replaceAll('’', "'")) {
+    case 'me and nono': case 'together': return 'Together';
+    case "nono's outfits": case 'outfits': return 'Outfits';
+    case 'exploring paris': return 'Exploring Paris';
+    case 'holidays': return 'Holidays';
+    case 'at home': case 'at home with nono': case 'the day i fell in love': case 'random': return '';
+    default: return name;
+  }
+}
 function fields(input) {
-  if (typeof input?.caption !== 'string' || typeof input?.category !== 'string') return null;
+  if (typeof input?.caption !== 'string') return null;
   const caption = input.caption.trim();
-  const category = input.category.trim();
-  if (caption.length > 200 || !category || category.length > 60 || !/^[1-9]\d{3}$/.test(String(input.year))) return null;
+  const names = input.categories === undefined ? [input.category] : input.categories;
+  if (!Array.isArray(names) || names.length < 1 || names.length > 3) return null;
+  const categories = names.map(categoryName);
+  if (categories.includes('') || new Set(categories.map(s => s.toLowerCase())).size !== categories.length) return null;
+  if (input.category !== undefined && categoryName(input.category) !== categories[0]) return null;
+  if (caption.length > 200 || !/^[1-9]\d{3}$/.test(String(input.year))) return null;
   const m = Number(input.month ?? 0);
   if (!Number.isInteger(m) || m < 0 || m > 12) return null;
-  return [caption, category, Number(input.year), m];
+  return [caption, categories[0], JSON.stringify(categories), Number(input.year), m];
 }
 
 // Inspect the image data instead of trusting the filename or the browser's MIME field.
@@ -73,7 +90,11 @@ function format(b) {
 async function upload(req, env, now) {
   const data = await req.formData().catch(() => null);
   if (!data) return invalid();
-  const meta = fields(Object.fromEntries(data));
+  const input = Object.fromEntries(data);
+  if (data.has('categories')) {
+    try { input.categories = JSON.parse(input.categories); } catch { return invalid(); }
+  }
+  const meta = fields(input);
   if (!meta) return invalid();
   const width = Number(data.get('width')), height = Number(data.get('height'));
   if (![width, height].every(v => Number.isInteger(v) && v > 0 && v <= 1920)) return invalid();
@@ -91,7 +112,7 @@ async function upload(req, env, now) {
       await env.PHOTOS.put(name, bytes.buffer);
       stored.push(name);
     }
-    await env.DB.prepare('INSERT INTO photos(id,uploaded,caption,category,year,month,width,height,createdAt) VALUES(?,1,?,?,?,?,?,?,?)')
+    await env.DB.prepare('INSERT INTO photos(id,uploaded,caption,category,categories,year,month,width,height,createdAt) VALUES(?,1,?,?,?,?,?,?,?,?)')
       .bind(id, ...meta, width, height, now).run();
   } catch {
     await Promise.allSettled(stored.map(name => env.PHOTOS.delete(name)));
@@ -123,10 +144,12 @@ async function route(req, env, ctx) {
   if (!login && !auth) return denied();
   if (!ready) {
     await db.batch(schema.map(sql => db.prepare(sql)));
-    const hasMonth = async () => (await db.prepare('PRAGMA table_info(photos)').all()).results.some(c => c.name === 'month');
-    if (!await hasMonth()) {
-      try { await db.prepare('ALTER TABLE photos ADD COLUMN month INTEGER').run(); }
-      catch (e) { if (!await hasMonth()) throw e; }
+    const columns = async () => (await db.prepare('PRAGMA table_info(photos)').all()).results.map(c => c.name);
+    const existing = await columns();
+    for (const [name, type] of [['month', 'INTEGER'], ['categories', 'TEXT']]) {
+      if (existing.includes(name)) continue;
+      try { await db.prepare('ALTER TABLE photos ADD COLUMN ' + name + ' ' + type).run(); }
+      catch (e) { if (!(await columns()).includes(name)) throw e; }
     }
     ready = true;
   }
@@ -142,6 +165,10 @@ async function route(req, env, ctx) {
   if (path === '/api/state' && method === 'GET') {
     const rows = await db.prepare('SELECT * FROM photos WHERE uploaded=0 OR deletedAt IS NULL ORDER BY createdAt DESC').all();
     ctx.waitUntil(cleanup(env, cutoff));
+    // Legacy rows keep null here so the gallery can apply its curated defaults.
+    for (const photo of rows.results) {
+      if (photo.categories !== null) photo.categories = JSON.parse(photo.categories);
+    }
     return json({photos:rows.results});
   }
   if (path === '/api/photos' && method === 'POST') return upload(req, env, now);
@@ -168,8 +195,8 @@ async function route(req, env, ctx) {
     const meta = fields(await smallJSON(req));
     if (!meta) return invalid();
     op = id.length === 16
-      ? db.prepare('INSERT INTO photos(id,caption,category,year,month) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET caption=excluded.caption,category=excluded.category,year=excluded.year,month=excluded.month WHERE photos.deletedAt IS NULL').bind(id, ...meta)
-      : db.prepare('UPDATE photos SET caption=?,category=?,year=?,month=? WHERE id=? AND deletedAt IS NULL').bind(...meta, id);
+      ? db.prepare('INSERT INTO photos(id,caption,category,categories,year,month) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET caption=excluded.caption,category=excluded.category,categories=excluded.categories,year=excluded.year,month=excluded.month WHERE photos.deletedAt IS NULL').bind(id, ...meta)
+      : db.prepare('UPDATE photos SET caption=?,category=?,categories=?,year=?,month=? WHERE id=? AND deletedAt IS NULL').bind(...meta, id);
   } else return missing();
   const result = await op.run();
   // New deletions are final. If KV is unavailable, the next state read retries the purge.
