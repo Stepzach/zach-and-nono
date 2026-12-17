@@ -544,7 +544,7 @@ export function showManager({ albums, mode='edit', onChange }) {
   function edit(item, goBack) {
     const form = element('form', 'pm-stack pm-edit');
     const wrap = element('div', 'pm-preview-wrap');
-    const preview = image(item.src, item.alt || item.caption);
+    const preview = image(item.src, item.alt || item.category);
     preview.className = 'pm-edit-preview';
     preview.loading = 'eager';
     if (item.width && item.height) {
@@ -598,12 +598,19 @@ export function showManager({ albums, mode='edit', onChange }) {
     const grid = element('div', 'pm-grid');
     const empty = element('p', 'pm-note', 'No photos found.');
     panel.append(search, grid, empty);
+    const searchText = new Map();
     const tiles = library.map((photo, i) => {
       // Keep the open editor current without rebuilding the gallery behind it.
       const p = { ...photo };
       const thumb = image(p.src);
+      const badge = element('span', 'note-badge');
+      badge.setAttribute('aria-hidden', 'true');
       function updateLabel() {
-        const info = [p.caption || p.alt || 'Photo ' + (i + 1), ...(p.categories || [p.category]), dateText(p)].join(', ');
+        const details = [p.alt || 'Photo ' + (i + 1), ...(p.categories || [p.category]), dateText(p)];
+        badge.hidden = !p.caption?.trim();
+        searchText.set(tile, [...details, p.caption].join(' ').toLowerCase());
+        if (!badge.hidden) details.push('Has a note');
+        const info = details.join(', ');
         tile.title = info;
         thumb.alt = info;
       }
@@ -620,13 +627,13 @@ export function showManager({ albums, mode='edit', onChange }) {
         });
       });
       updateLabel();
-      tile.append(thumb);
+      tile.append(thumb, badge);
       grid.append(tile);
       return tile;
     });
     function filterTiles() {
       const key = search.value.trim().toLowerCase();
-      for (const tile of tiles) tile.hidden = !tile.title.toLowerCase().includes(key);
+      for (const tile of tiles) tile.hidden = !searchText.get(tile).includes(key);
       empty.hidden = tiles.some(tile => !tile.hidden);
     }
     search.oninput = filterTiles;

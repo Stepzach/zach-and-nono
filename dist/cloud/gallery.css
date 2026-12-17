@@ -20,15 +20,16 @@ a,button{font:inherit;color:inherit;text-decoration:none;letter-spacing:inherit;
 #photos.filtered:after{opacity:1}
 .photo{display:block;position:absolute;left:0;top:0;width:var(--w);aspect-ratio:var(--ratio);transform:translate3d(var(--x),var(--y),0) translate(-50%,-50%) scale(var(--scale,1));transform-origin:center;transition:transform .85s var(--ease),opacity .5s;line-height:0;z-index:var(--z);border-radius:6px;will-change:transform;cursor:zoom-in}
 .photo.front{z-index:calc(var(--z) + 600)}
-.photo .drift{position:absolute;inset:0;display:block;width:100%;height:100%;border-radius:inherit;animation:float var(--dur) ease-in-out var(--delay) infinite alternate;pointer-events:auto}
-.photo img{display:block;width:100%;height:100%;border-radius:inherit;object-fit:contain;transition:transform .4s var(--ease),box-shadow .35s;pointer-events:none}
+.photo .drift{position:absolute;inset:0;display:block;width:100%;height:100%;border-radius:inherit;animation:float var(--dur) ease-in-out var(--delay) infinite alternate;transition:scale .4s var(--ease);pointer-events:auto}
+.photo img{display:block;width:100%;height:100%;border-radius:inherit;object-fit:contain;transition:box-shadow .35s;pointer-events:none}
 .photo:focus-visible,.photo.front:focus-visible{z-index:1200}
-.photo:focus-visible img{transform:scale(1.14);box-shadow:0 7px 35px #0007}
+.photo:focus-visible .drift{scale:1.14}
+.photo:focus-visible img{box-shadow:0 7px 35px #0007}
 @media (hover:hover){
   .photo:hover{z-index:400}
   .photo.front:hover{z-index:1000}
-  .photo:hover img{transform:scale(1.12);box-shadow:0 8px 31px #0006}
-  .photo:hover .drift{animation-play-state:paused}
+  .photo:hover img{box-shadow:0 8px 31px #0006}
+  .photo:hover .drift{animation-play-state:paused;scale:1.12}
 }
 body.viewing #photos,body.reading #photos{animation-play-state:paused}
 body.viewing .drift,body.reading .drift{animation-play-state:paused}

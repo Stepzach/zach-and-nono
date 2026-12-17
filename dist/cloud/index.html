@@ -12,12 +12,12 @@
   <meta name="description" content="Zach &amp; Nono">
   <title>Zach &amp; Nono</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="gallery.css?v=18">
+  <link rel="stylesheet" href="gallery.css?v=19">
   <link rel="stylesheet" href="gate.css">
   <link rel="stylesheet" href="manage.css?v=15">
-  <link rel="stylesheet" href="memories.css?v=18">
+  <link rel="stylesheet" href="memories.css?v=19">
   <link rel="stylesheet" href="picker.css?v=12">
-  <script type="module" src="gallery.js?v=17"></script>
+  <script type="module" src="gallery.js?v=19"></script>
 </head>
 <body>
   <noscript>Enable JavaScript to open Zach &amp; Nono.</noscript>
@@ -94,8 +94,9 @@
       <div class="filter-pair"><button data-menu="categories" aria-expanded="false" aria-controls="categories">Categories</button><button class="clear" data-clear="album" aria-label="Clear category" hidden>×</button></div>
     </nav>
     <div id="scrim" hidden></div>
-    <div id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="caption">
+    <div id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="caption" aria-describedby="note-text">
       <figure>
+        <div id="photo-note" hidden><p id="note-text" aria-live="polite"></p></div>
         <button id="zoom" aria-label="Enlarge"><img id="preview" alt=""><img id="large" alt=""></button>
         <figcaption id="caption" aria-live="polite"></figcaption>
       </figure>

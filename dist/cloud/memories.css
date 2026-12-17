@@ -13,7 +13,8 @@ html,body{background:var(--bg);color:var(--ink);font:400 18px/1.2 var(--title-fo
 :focus-visible{outline:2px solid var(--muted);outline-offset:3px}
 button,a{-webkit-tap-highlight-color:transparent}
 html[data-touch] :is(button,a):focus,html[data-touch] #photo-manager button:focus{outline:none}
-html[data-touch] .photo:focus-visible img{box-shadow:none;transform:none}
+html[data-touch] .photo:focus-visible img{box-shadow:none}
+html[data-touch] .photo:focus-visible .drift{scale:none}
 .skip:focus{background:var(--ink);color:var(--bg)}
 /* The thumb sits under the active icon. */
 gallery-theme{display:block;flex:none}
@@ -140,13 +141,13 @@ header,.toolbar{display:flex;align-items:center}
  .gallery-top{display:contents;position:static}
  #gallery-title{font-size:clamp(28px,8vw,33px);text-align:center;padding:18px 0 5px}
  header{
-   position:sticky;top:0;z-index:22;height:var(--bar-height);background:var(--bg);
+   position:sticky;top:0;z-index:22;height:var(--bar-height);background:transparent;pointer-events:none;
    padding-inline:max(var(--edge),env(safe-area-inset-left),env(safe-area-inset-right))
  }
  /* Equal side columns centre the theme switch. Match the padding and gaps of the filters. */
  .toolbar{
    display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr) minmax(0,3fr);
-   width:100%;align-items:center
+   width:100%;align-items:center;pointer-events:auto
  }
  .view-switch{position:static}
  #view-switch{display:none}
@@ -212,7 +213,26 @@ header,.toolbar{display:flex;align-items:center}
 .album-info{gap:3px}
 .stack{width:min(59%,17vh,140px)}
 .grid button,.grid button:hover{color:var(--ink);gap:6px}
-.grid .note,#caption .note{font:500 20px/1.12 var(--title-font);letter-spacing:-.025em;overflow-wrap:anywhere}
+.grid button,#photo-manager .pm-grid button{position:relative}
+/* Mark individual previews, leaving the heart and background photos clear. */
+.note-badge{
+ position:absolute;top:6px;left:6px;z-index:1;display:grid;place-items:center;
+ width:23px;aspect-ratio:1;border-radius:50%;pointer-events:none;
+ background:var(--surface);color:var(--ink);box-shadow:0 1px 5px #0003
+}
+.note-badge::before{
+ --envelope:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linejoin='round'%3E%3Crect x='2' y='4.5' width='20' height='15' rx='3'/%3E%3Cpath d='m3 6 9 7 9-7'/%3E%3C/svg%3E");
+ content:"";width:64%;aspect-ratio:1;background:currentColor;
+ -webkit-mask:var(--envelope) center/contain no-repeat;mask:var(--envelope) center/contain no-repeat
+}
+#photos:not(.show-notes) .note-badge,.photo[inert] .note-badge{display:none}
+.photo .note-badge{
+ top:calc(4px / var(--scale));left:calc(4px / var(--scale));
+ width:clamp(calc(16px / var(--scale)),22%,calc(24px / var(--scale)))
+}
+@media(max-width:600px){
+ .grid .note-badge,#photo-manager .note-badge{top:5px;left:5px;width:21px}
+}
 .grid img{border-radius:12px;margin-bottom:4px}
 .list-view .grid img{margin:0;border-radius:6px}
 #search-area{position:relative;display:flex;align-items:center;gap:12px;margin:0 auto 22px;max-width:600px}
@@ -227,7 +247,29 @@ header,.toolbar{display:flex;align-items:center}
 #found{white-space:nowrap}
 #no-results{text-align:center;margin:64px 0}
 #caption{display:grid;gap:6px;margin-top:12px;width:max(100%,320px);max-height:clamp(82px,14dvh,96px);line-height:1.1}
-#caption .note{font-size:22px;margin-bottom:2px}
+#photo-note{
+ position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:19px;
+ width:max-content;max-width:min(384px,calc(100vw - 40px));color:var(--ink);cursor:auto;
+ user-select:text;-webkit-user-select:text
+}
+#note-text{
+ margin:0;padding:11px 16px;border-radius:18px;background:var(--quiet);box-shadow:var(--shade);
+ font:400 14px/1.45 var(--label);text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;text-wrap:pretty;
+ max-height:clamp(66px,30dvh,224px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin
+}
+#photo-note::after{
+ content:"";position:absolute;bottom:14px;left:50%;width:13px;height:13px;
+ border-radius:3px;background:var(--quiet);transform:translateX(-50%) rotate(45deg);pointer-events:none
+}
+@media(max-height:480px){
+ #photo-note{max-width:min(460px,calc(100vw - 40px));padding-bottom:14px}
+ #photo-note::after{bottom:10px;width:11px;height:11px}
+ #note-text{font-size:13px;line-height:1.35;padding:8px 14px;max-height:clamp(52px,24dvh,110px)}
+}
+@media(max-height:480px) and (min-width:500px){
+ /* Fit the bubble beside the close button to leave more height for the photo. */
+ #photo-note{max-width:min(460px,calc(100vw - 156px))}
+}
 #caption .photo-tags{display:flex;justify-content:center;flex-wrap:wrap;gap:5px;list-style:none;margin:0;padding:0;min-width:0}
 #caption .category{
  max-width:100%;overflow-wrap:anywhere;border:1px solid var(--line);

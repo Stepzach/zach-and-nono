@@ -2,7 +2,7 @@ import { categoryNames, albumCovers } from './categories.js?v=14';
 import { originalPosition } from './months.js?v=6';
 import { enter } from './gate.js?v=11';
 import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=14';
-import { showManager } from './manage.js?v=17';
+import { showManager } from './manage.js?v=19';
 
 // Only keyboard navigation needs a focus ring. A tap can also move focus in a dialog.
 document.addEventListener('pointerdown',event=>{
@@ -115,8 +115,8 @@ function mount(archive, query = '') {
   for (const a of archive) {
     for (const photo of a.photos) {
       photo.year = Number(photo.year || a.year || 2026);
-      photo.caption ||= '';
-      photo.alt ||= descriptions[photo.id] || photo.caption || a.name;
+      photo.caption = photo.caption?.trim() || '';
+      photo.alt ||= descriptions[photo.id] || a.name;
     }
   }
   const el = id => document.getElementById(id);
@@ -145,7 +145,13 @@ function mount(archive, query = '') {
     originalPosition(a.id) - originalPosition(b.id)
   );
   const years = [...new Set(photos.map(p=>p.year))].sort();
-  const caption = p => [p.caption,categoryText(p),dateText(p)].filter(Boolean).join(', ');
+  const previewLabel = p => [p.alt,categoryText(p),dateText(p),p.caption?'Has a note':''].filter(Boolean).join(', ');
+  function addNoteBadge(parent,p){
+    if(!p.caption)return;
+    const badge=make('span',null,'note-badge');
+    badge.setAttribute('aria-hidden','true');
+    parent.append(badge);
+  }
   let dateFilter='',albumFilter='';
   let filter='', selection=photos, randomSet=[], gridFilter='', view='', active=null, enlarged=false, previous=null, anchor=null;
   const cloud=el('photos'), viewer=el('viewer'), page=el('page'), content=el('content');
@@ -174,7 +180,8 @@ function mount(archive, query = '') {
     const layer=make('span',null,'drift'), img=make('img');
     img.alt=p.alt;img.draggable=false;img.width=p.width;img.height=p.height;
     img.decoding='async';img.fetchPriority=chosen.has(initial.indexOf(p.id))?'high':'auto';setImage(img,p.src);
-    layer.append(img);node.append(layer);
+    layer.append(img);addNoteBadge(layer,p);node.append(layer);
+    node.setAttribute('aria-label',previewLabel(p));
     node.style.setProperty('--ratio',p.width+'/'+p.height);
     node.style.setProperty('--dur',(12+rand()*15)+'s');
     node.style.setProperty('--delay',(-rand()*30)+'s');
@@ -270,6 +277,7 @@ function mount(archive, query = '') {
     const heartW=Math.min(width,height*1.2),heartH=Math.min(height,width*1.1);
     const heartSize=Math.sqrt((phone?.78:.71)*heartW*heartH/(area||1));
     cloud.classList.toggle('filtered',filtered);
+    cloud.classList.toggle('show-notes',!!filter);
     cloud.style.visibility=selection.length?'':'hidden';
     const spotlight = filtered && selection.length ? arrangeSelection(width,height,selection,base,phone) : null;
     for(const f of fields){
@@ -376,7 +384,6 @@ function mount(archive, query = '') {
     renderMonths();
     categoryNav.replaceChildren(filterButton('random','Random'),
       ...order().map(i=>filterPair(slugs[i],title(i),'album')));
-    for(const f of fields)f.node.setAttribute('aria-label',caption(f.p)+' — '+f.p.alt);
     markFilter();
   }
   function markFilter(){
@@ -431,12 +438,21 @@ function mount(archive, query = '') {
     const ratio=active.width/active.height;
     const small=compact.matches||!!view;
     const pad=small?18:Math.max(85,W*.13);
-    const heightCap=Math.min(H-178,H*(enlarged?.72:small?.63:.47));
+    const note=el('photo-note'),text=el('note-text');
+    const dismiss=el('dismiss').getBoundingClientRect();
+    // Keep the bubble clear of the close button, including on a short landscape screen.
+    const besideClose=!note.hidden && small && (W+note.offsetWidth)/2+12<dismiss.left;
+    const top=(besideClose?dismiss.top+4:(dismiss.bottom||56))+(note.hidden?0:note.offsetHeight);
+    const bottom=note.hidden?121:(el('caption').offsetHeight||52)+36;
+    const heightCap=Math.min(H-top-bottom,H*(enlarged?.72:small?.63:.47));
     const widthCap=Math.min(W-2*pad,W*(enlarged?.93:small?.78:.44));
     const w=Math.max(1,Math.min(widthCap,heightCap*ratio));
     const h=w/ratio;
-    const x=small||enlarged?W/2:clamp(anchor.x,pad+w/2,W-pad-w/2);
-    const y=small||enlarged?H*.46:clamp(anchor.y,56+h/2,H-h/2-121);
+    const margin=Math.max(pad+w/2,note.hidden?0:note.offsetWidth/2+18);
+    const x=small||enlarged?W/2:clamp(anchor.x,margin,W-margin);
+    const centre=note.hidden?H*.46:(H+top-bottom)/2;
+    const y=clamp(small||enlarged?centre:anchor.y,top+h/2,H-bottom-h/2);
+    text.tabIndex=!note.hidden&&text.scrollHeight>text.clientHeight?0:-1;
     const figure=viewer.querySelector('figure');
     figure.style.setProperty('--frame',active.width+'/'+active.height);
     figure.style.setProperty('--width',w+'px');
@@ -460,7 +476,9 @@ function mount(archive, query = '') {
     setImage(large,p.full);
     const info=el('caption');
     info.replaceChildren();
-    if(p.caption)info.append(make('strong',p.caption,'note'));
+    el('photo-note').hidden=!p.caption;
+    el('note-text').textContent=p.caption;
+    el('note-text').scrollTop=0;
     const tags=make('ul',null,'photo-tags');
     for(const name of p.categories)tags.append(make('li',name.replace("'",'’'),'category'));
     info.append(tags,make('time',dateText(p)));
@@ -491,7 +509,10 @@ function mount(archive, query = '') {
     openPhoto(list[(list.indexOf(active)+step+list.length)%list.length],null,true);
   }
   let swipe=null,justSwiped=false;
-  viewer.addEventListener('pointerdown',e=>{swipe=[e.clientX,e.clientY];justSwiped=false;});
+  viewer.addEventListener('pointerdown',e=>{
+    justSwiped=false;
+    swipe=e.target.closest('#photo-note,figcaption')?null:[e.clientX,e.clientY];
+  });
   viewer.addEventListener('pointercancel',()=>{swipe=null;justSwiped=false});
   viewer.addEventListener('pointerup',e=>{
     if(!swipe)return;
@@ -504,7 +525,7 @@ function mount(archive, query = '') {
     if(e.target.closest('#zoom')){
       if(enlarged)closePhoto();
       else{enlarged=true;positionPhoto()}
-    }else if(!e.target.closest('figcaption'))closePhoto();
+    }else if(!e.target.closest('figcaption,#photo-note'))closePhoto();
   });
   function closeMenu(){
     closeViews();
@@ -559,6 +580,7 @@ function mount(archive, query = '') {
     if(e.key==='Tab'){
       e.preventDefault();
       const controls=[el('zoom'),el('dismiss')];
+      if(el('note-text').tabIndex===0)controls.unshift(el('note-text'));
       const next=controls.indexOf(document.activeElement)+(e.shiftKey?-1:1);
       controls[(next+controls.length)%controls.length].focus();
     }
@@ -639,11 +661,9 @@ function mount(archive, query = '') {
       const button=make('button'),img=make('img');
       img.alt=p.alt;img.loading='lazy';setImage(img,p.src);
       button.append(img);
-      if(list)button.setAttribute('aria-label',caption(p)+' — '+p.alt);
-      else {
-        if(p.caption)button.append(make('strong',p.caption,'note'));
-        button.append(make('time',dateText(p)));
-      }
+      addNoteBadge(button,p);
+      button.setAttribute('aria-label',previewLabel(p));
+      if(!list)button.append(make('time',dateText(p)));
       button.onclick=()=>openPhoto(p,button);
       grid.append(button);
     }
@@ -815,6 +835,7 @@ function mount(archive, query = '') {
   }
   window.addEventListener('resize',scheduleLayout,{signal});
   window.visualViewport?.addEventListener('resize',scheduleLayout,{signal});
+  document.fonts?.addEventListener('loadingdone',scheduleLayout,{signal});
   const observer=window.ResizeObserver && new ResizeObserver(scheduleLayout);
   if(observer)for(const element of [stage,header,toolbar])observer.observe(element);
   signal.addEventListener('abort',()=>{
