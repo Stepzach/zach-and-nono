@@ -13,7 +13,7 @@ document.addEventListener('keydown',event=>{
 },true);
 const template = document.getElementById('gallery');
 let controller;
-function mount(archive, edited = false, query = '') {
+function mount(archive, query = '') {
   controller?.abort();
   controller = new AbortController();
   const signal = controller.signal;
@@ -150,14 +150,8 @@ function mount(archive, edited = false, query = '') {
   let filter='', selection=photos, randomSet=[], gridFilter='', view='', active=null, enlarged=false, previous=null, anchor=null;
   const cloud=el('photos'), viewer=el('viewer'), page=el('page'), content=el('content');
   const categoryNav=el('categories'), monthNav=el('month-rail');
-  function stopIntro(){el('intro').hidden=true;}
+  const shell=el('gallery-shell');
   el('empty').hidden=!!photos.length;
-  if(edited || reduce.matches || !photos.length)stopIntro();
-  if(location.hash) stopIntro();
-  document.addEventListener('pointerdown',stopIntro,{once:true,signal});
-  document.addEventListener('keydown',stopIntro,{once:true,signal});
-  document.addEventListener('wheel',stopIntro,{once:true,signal});
-  el('intro').addEventListener('animationend',stopIntro);
 
   // Keep the existing scattered destinations for filtered photos.
   const anchors=[
@@ -394,6 +388,7 @@ function mount(archive, edited = false, query = '') {
       else b.textContent=albumFilter?title(slugs.indexOf(albumFilter)):'Categories';
     });
     all('[data-clear]').forEach(b=>{
+      if(b.dataset.clear==='random'){b.hidden=filter!=='random';return}
       const selected=b.dataset.clear==='date'?dateFilter:albumFilter;
       b.hidden=!selected || (!!b.dataset.slug && b.dataset.slug!==selected);
       if(b.id==='clear-year')b.hidden=!selected || selected.length!==4;
@@ -457,7 +452,7 @@ function mount(archive, edited = false, query = '') {
       anchor={x:box.x+box.width/2,y:box.y+box.height/2,w:box.width};
       enlarged=false;
     }
-    active=p;stopIntro();closeMenu();
+    active=p;closeMenu();
     const large=el('large');
     large.classList.remove('ready');
     setImage(el('preview'),p.src);el('preview').alt=p.alt;
@@ -532,32 +527,17 @@ function mount(archive, edited = false, query = '') {
   }
   all('[data-menu]').forEach(b=>b.onclick=()=>toggleMenu(b.dataset.menu,b));
   el('scrim').onclick=closeMenu;
-  const actions=el('gallery-actions'), actionToggle=el('toggle-actions');
-  let actionsOpen=false;
-  function setActions(open){
-    actionsOpen=compact.matches && open;
-    actionToggle.setAttribute('aria-expanded',String(actionsOpen));
-    actions.inert=compact.matches && !actionsOpen;
-    header.classList.toggle('actions-open',actionsOpen);
-  }
-  setActions(false);
-  actionToggle.onclick=()=>{
-    closeMenu();
-    stopIntro();
-    setActions(!actionsOpen);
-  };
   function manage(mode='edit'){
     closeMenu();
-    stopIntro();
     showManager({ albums:archive, mode, onChange:async () => {
       closePhoto(false);
-      const scroll = page.scrollTop;
+      const scroll = shell.scrollTop;
       document.body.inert = true;
       try {
         const updated = await readArchive();
         releaseMedia();
-        mount(updated, true, search.value);
-        if (view) el('page').scrollTop = scroll;
+        mount(updated, search.value);
+        if (view) el('gallery-shell').scrollTop = scroll;
       } catch {
         alert('Changes saved. Please reopen the gallery to see them.');
         lock();
@@ -571,7 +551,6 @@ function mount(archive, edited = false, query = '') {
     if(e.key==='Escape'){
       if(active)closePhoto();
       else if(document.querySelector('.open'))closeMenu();
-      else if(actionsOpen){setActions(false);actionToggle.focus({preventScroll:true})}
       else go(view==='grid'?'albums':'');
       return;
     }
@@ -640,7 +619,7 @@ function mount(archive, edited = false, query = '') {
     el('found').textContent=text?countPhotos(results.length):'';
     el('no-results').hidden=!photos.length||!!results.length;
   }
-  search.oninput=()=>{if(view==='list'){findPhotos();page.scrollTop=0}};
+  search.oninput=()=>{if(view==='list'){findPhotos();shell.scrollTop=0}};
   el('clear-search').onclick=()=>{search.value='';search.oninput();search.focus()};
   search.onkeydown=e=>{
     if(e.key==='Escape'){
@@ -677,11 +656,12 @@ function mount(archive, edited = false, query = '') {
   const options=all('#views [data-view]');
   function syncViews(){
     switcher.value=view==='grid'?'albums':view;
+    views.dataset.current=switcher.value;
     el('view-label').textContent=({albums:'Album view',list:'List view'})[switcher.value]||'Heart view';
     for(const b of options)b.setAttribute('aria-current',String(b.dataset.view===switcher.value));
   }
   function closeViews(){
-    views.hidden=true;
+    views.hidden=!compact.matches;
     switcher.setAttribute('aria-expanded','false');
   }
   function showViews(){
@@ -690,8 +670,21 @@ function mount(archive, edited = false, query = '') {
     switcher.setAttribute('aria-expanded','true');
   }
   switcher.onclick=()=>views.hidden?showViews():closeViews();
-  for(const b of options)b.onclick=()=>{closeViews();switcher.focus();go(b.dataset.view)};
+  for(const b of options)b.onclick=()=>{
+    closeViews();
+    if(!compact.matches)switcher.focus({preventScroll:true});
+    go(b.dataset.view);
+  };
   function menuKeys(e){
+    if(compact.matches){
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+      e.preventDefault();
+      const i=options.indexOf(document.activeElement);
+      const next=e.key==='Home'?0:e.key==='End'?options.length-1:
+        (i+(e.key==='ArrowLeft'?-1:1)+options.length)%options.length;
+      options[next].focus({preventScroll:true});
+      return;
+    }
     if(e.key==='Escape'&&!views.hidden){
       e.stopPropagation();closeViews();switcher.focus();return;
     }
@@ -705,7 +698,7 @@ function mount(archive, edited = false, query = '') {
   }
   switcher.onkeydown=views.onkeydown=menuKeys;
   for(const type of ['pointerdown','focusin'])document.addEventListener(type,e=>{
-    if(!views.hidden&&!e.target.closest('.view-switch'))closeViews();
+    if(!compact.matches&&!views.hidden&&!e.target.closest('.view-switch'))closeViews();
     if(type==='focusin'&&!e.target.closest('#months,[data-menu],.rail')&&el('months').classList.contains('open'))closeMenu();
   },{signal});
   // The desktop rail and compact calendar share the same month keys and filters.
@@ -759,9 +752,8 @@ function mount(archive, edited = false, query = '') {
   function refresh(){
     closePhoto(false);closeMenu();
     const key=location.hash.slice(1);
-    if(key)stopIntro();
     const before=view;
-    if(before==='albums')albumScroll=page.scrollTop;
+    if(before==='albums')albumScroll=shell.scrollTop;
     const child=key.startsWith('albums/')?key.slice(7):'';
     gridFilter=slugs.includes(child)?child:'';
     view=gridFilter?'grid':(key==='albums'||child)?'albums':(key==='grid'||key==='list')?'list':'';
@@ -776,9 +768,10 @@ function mount(archive, edited = false, query = '') {
     content.replaceChildren();
     if(view){
       if(view==='albums')showAlbums();else showGrid(view==='list');
-      page.scrollTop=before==='grid'&&view==='albums'?albumScroll:0;
+      shell.scrollTop=before==='grid'&&view==='albums'?albumScroll:0;
       page.focus({preventScroll:true});
     }else{
+      shell.scrollTop=0;
       choose(key);
     }
   }
@@ -790,7 +783,11 @@ function mount(archive, edited = false, query = '') {
   window.addEventListener('pageshow',syncViews,{signal});
   document.addEventListener('click',e=>{
     const clear=e.target.closest('[data-clear]');
-    if(clear){go(clear.dataset.clear==='date'?albumFilter:dateFilter);return}
+    if(clear){
+      const kind=clear.dataset.clear;
+      go(kind==='random'?'':kind==='date'?albumFilter:dateFilter);
+      return;
+    }
     const b=e.target.closest('[data-filter]');
     if(b){
       const val=b.dataset.filter;
@@ -826,7 +823,6 @@ function mount(archive, edited = false, query = '') {
     cancelAnimationFrame(restore);
   },{once:true});
   compact.addEventListener('change',()=>{
-    setActions(false);
     closeMenu();
     calendarYear=railYear;
     renderCalendar();

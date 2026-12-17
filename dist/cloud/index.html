@@ -9,15 +9,15 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&amp;family=Nunito:wght@300;400&amp;display=swap" rel="stylesheet">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="description" content="Zach &amp; Nono. Our favourite moments.">
+  <meta name="description" content="Zach &amp; Nono">
   <title>Zach &amp; Nono</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="gallery.css?v=11">
+  <link rel="stylesheet" href="gallery.css?v=16">
   <link rel="stylesheet" href="gate.css">
   <link rel="stylesheet" href="manage.css?v=15">
-  <link rel="stylesheet" href="memories.css?v=15">
+  <link rel="stylesheet" href="memories.css?v=16">
   <link rel="stylesheet" href="picker.css?v=12">
-  <script type="module" src="gallery.js?v=15"></script>
+  <script type="module" src="gallery.js?v=16"></script>
 </head>
 <body>
   <noscript>Enable JavaScript to open Zach &amp; Nono.</noscript>
@@ -25,33 +25,46 @@
     <a class="skip" href="#list">List view</a>
     <main id="cloud" aria-label="Heart view">
       <div id="photos"></div>
-      <div class="intro" id="intro" aria-hidden="true">
-        <p>Our favourite moments</p>
-        <p>Pick a photo, a month or an album.</p>
-      </div>
       <p hidden id="empty">No photos yet. Choose Upload to add one.</p>
     </main>
-    <div class="view-switch">
-      <button id="view-switch" aria-controls="views" aria-expanded="false">
-        <span id="view-label">Heart view</span><span class="chevron" aria-hidden="true"></span>
-      </button>
-      <nav id="views" class="flyout" aria-label="Gallery view" hidden>
-        <button data-view=""><svg viewBox="0 0 24 24"><path d="M12 21C9 18.5 2 13.5 2 8.2a5.45 5.45 0 0 1 10-3 5.45 5.45 0 0 1 10 3C22 13.5 15 18.5 12 21Z"/></svg>Heart view</button>
-        <button data-view="albums"><svg viewBox="0 0 24 24"><path d="M7 3h10M5 6h14"/><rect x="3" y="9" width="18" height="12" rx="2"/></svg>Album view</button>
-        <button data-view="list"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>List view</button>
-      </nav>
-    </div>
-    <header>
-      <gallery-theme></gallery-theme>
-      <h1>
-        <a href="#" data-home>Zach &amp; Nono</a>
-        <button id="toggle-actions" aria-expanded="false" aria-controls="gallery-actions">Zach &amp; Nono</button>
-      </h1>
-      <div id="gallery-actions" class="actions">
-        <button id="manage" class="pill">Edit</button>
-        <button id="upload" class="pill">Upload</button>
+    <div id="gallery-shell">
+      <div class="gallery-top">
+        <h1 id="gallery-title"><a href="#" data-home>Zach &amp; Nono</a></h1>
+        <header>
+          <div class="view-switch">
+            <button id="view-switch" aria-controls="views" aria-expanded="false">
+              <span id="view-label">Heart view</span><span class="chevron" aria-hidden="true"></span>
+            </button>
+            <nav id="views" class="flyout" aria-label="Gallery view" hidden>
+              <button data-view=""><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21C9 18.5 2 13.5 2 8.2a5.45 5.45 0 0 1 10-3 5.45 5.45 0 0 1 10 3C22 13.5 15 18.5 12 21Z"/></svg><span>Heart view</span></button>
+              <button data-view="albums"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3h10M5 6h14"/><rect x="3" y="9" width="18" height="12" rx="2"/></svg><span>Album view</span></button>
+              <button data-view="list"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span>List view</span></button>
+            </nav>
+          </div>
+          <gallery-theme></gallery-theme>
+          <div id="gallery-actions" class="actions">
+            <button id="manage" class="pill">Edit</button>
+            <button id="upload" class="pill">Upload</button>
+          </div>
+        </header>
       </div>
-    </header>
+      <section id="page" hidden tabindex="-1" aria-labelledby="page-title">
+        <div class="pagebody">
+          <a id="all-albums" href="#albums" hidden><span aria-hidden="true">←</span> All albums</a>
+          <h2 id="page-title">Album view</h2>
+          <div id="search-area" hidden>
+            <div class="search-field">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+              <input id="photo-search" type="search" aria-label="Search photos by label, album, description or date" placeholder="Search photos, albums or dates" autocomplete="off" enterkeyhint="search" spellcheck="false">
+              <button id="clear-search" aria-label="Clear search" hidden>×</button>
+            </div>
+            <span id="found" role="status"></span>
+          </div>
+          <p id="no-results" hidden>No photos found. Try another word or date.</p>
+          <div id="content"></div>
+        </div>
+      </section>
+    </div>
     <nav id="month-rail" class="rail" aria-label="Months">
       <div class="filter-pair">
         <div class="year-switch">
@@ -74,27 +87,11 @@
     <nav id="categories" class="rail" aria-label="Categories"></nav>
     <div class="credit">© 2026 Zach &amp; Nono</div>
     <nav id="compact" aria-label="Filters">
-      <button data-filter="random">Random</button>
+      <div class="filter-pair random-pair"><button data-filter="random">Random</button><button class="clear" data-clear="random" aria-label="Clear random selection" hidden>×</button></div>
       <div class="filter-pair"><button data-menu="months" aria-expanded="false" aria-controls="months">Months</button><button class="clear" data-clear="date" aria-label="Clear month" hidden>×</button></div>
       <div class="filter-pair"><button data-menu="categories" aria-expanded="false" aria-controls="categories">Categories</button><button class="clear" data-clear="album" aria-label="Clear category" hidden>×</button></div>
     </nav>
     <div id="scrim" hidden></div>
-    <section id="page" hidden tabindex="-1" aria-labelledby="page-title">
-      <div class="pagebody">
-        <a id="all-albums" href="#albums" hidden><span aria-hidden="true">←</span> All albums</a>
-        <h2 id="page-title">Album view</h2>
-        <div id="search-area" hidden>
-          <div class="search-field">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-            <input id="photo-search" type="search" aria-label="Search photos by label, album, description or date" placeholder="Search photos, albums or dates" autocomplete="off" enterkeyhint="search" spellcheck="false">
-            <button id="clear-search" aria-label="Clear search" hidden>×</button>
-          </div>
-          <span id="found" role="status"></span>
-        </div>
-        <p id="no-results" hidden>No photos found. Try another word or date.</p>
-        <div id="content"></div>
-      </div>
-    </section>
     <div id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="caption">
       <figure>
         <button id="zoom" aria-label="Enlarge"><img id="preview" alt=""><img id="large" alt=""></button>

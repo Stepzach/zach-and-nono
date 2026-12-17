@@ -59,11 +59,9 @@ gallery-theme{display:block;flex:none}
 #archive-gate[data-fit=short] #gate-message{min-height:0;margin-top:6px}
 @media(min-width:480px){#archive-gate[data-fit=short]{padding-block:max(8px,env(safe-area-inset-top)) 8px}}
 /* Gallery chrome */
-header{display:grid;grid-template-areas:"theme actions title";align-items:center;gap:14px;min-height:40px}
-header gallery-theme{grid-area:theme}
-#toggle-actions{display:none}
-header h1{grid-area:title;color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 var(--title-font);letter-spacing:-.04em;text-shadow:none;white-space:nowrap;padding-top:.12em}
-.actions{grid-area:actions;justify-self:end;display:flex;align-items:center;gap:6px}
+header{display:flex;align-items:center;gap:14px;min-height:40px}
+#gallery-title{color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 var(--title-font);letter-spacing:-.04em;text-shadow:none;white-space:nowrap;padding-top:.12em}
+.actions{display:flex;align-items:center;gap:6px}
 .actions button.pill,#manage,#view-switch{
  font:400 15px/1 var(--title-font);background:var(--quiet);color:var(--ink);border:0;letter-spacing:0;border-radius:12px;box-shadow:none;height:35px;margin:0;padding:3px 14px 0;transition:background .2s
 }
@@ -78,8 +76,7 @@ header h1{grid-area:title;color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 va
 #views [aria-current=true]:after{content:"";width:10px;height:5px;border-left:1.6px solid;border-bottom:1.6px solid;transform:translateY(-3px) rotate(-45deg);margin-left:auto}
 #views button:is(:hover,:focus-visible),#views [aria-current=true],#months button:enabled:hover{background:var(--quiet)}
 #photos:after{background:color-mix(in srgb,var(--bg) 79%,transparent)}
-.intro{font:500 clamp(22px,2vw,32px)/1.17 var(--title-font);letter-spacing:-.025em;text-shadow:none;text-align:center;color:white;background:#151515bc;padding:22px 26px 18px;border-radius:20px;backdrop-filter:blur(12px)}
-.intro p:last-child,.credit,#status,#empty,.retry{font:300 14px/1.4 var(--label);letter-spacing:0}
+.credit,#status,#empty,.retry{font:300 14px/1.4 var(--label);letter-spacing:0}
 .credit,#empty,.retry{color:var(--muted)}
 #empty{z-index:3;padding:20px;background:var(--surface);border-radius:15px}
 .rail{font:400 clamp(16px,1.32vw,20px)/1.2 var(--title-font);color:var(--muted)}
@@ -134,26 +131,65 @@ header h1{grid-area:title;color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 va
  #categories [data-filter=random]{display:none}
  .rail button{color:var(--muted)}
  .rail button[aria-pressed=true]{color:var(--ink)}
- #view-switch{font-size:15px;gap:9px;padding-inline:12px;height:36px}
- header{grid-template-areas:"theme title" "actions actions";grid-template-rows:36px auto;gap:4px 8px}
- header h1{font-size:clamp(18px,calc(8vw - 7.5px),23px);padding:6px 8px 3px;margin-right:-8px;border-radius:10px}
- header h1 [data-home]{display:none}
- #toggle-actions{display:block;min-height:40px;padding:3px 8px 0;margin:-6px -8px -3px auto}
- header .actions{
-   height:0;align-items:flex-end;overflow:hidden;visibility:hidden;opacity:0;
-   transition:height .26s var(--ease),opacity .16s,visibility 0s .26s
+ /* The title scrolls with the photos. Only the control row sticks. */
+ #gallery-shell{
+   --bar-height:54px;top:env(safe-area-inset-top);scroll-padding-top:calc(var(--bar-height) + 10px)
  }
- header.actions-open .actions{height:33px;visibility:visible;opacity:1;transition-delay:0s}
- .actions button.pill,#manage{height:33px;font-size:14px;padding-inline:11px;outline-offset:-3px}
- header:not(.actions-open) .actions button{pointer-events:none}
+ .gallery-top{display:contents;position:static}
+ #gallery-title{font-size:clamp(28px,8vw,33px);text-align:center;padding:18px 0 1px}
+ header{
+   position:sticky;top:0;z-index:22;height:var(--bar-height);background:var(--bg);
+   display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:0;
+   padding-inline:max(var(--edge),env(safe-area-inset-left),env(safe-area-inset-right))
+ }
+ .view-switch{position:static;justify-self:start}
+ #view-switch{display:none}
+ .actions{justify-self:end;gap:clamp(4px,1.4vw,6px)}
+ .actions button.pill,#manage{
+   position:relative;height:30px;min-height:30px;font-size:14px;white-space:nowrap;
+   padding:3px clamp(7px,calc(6vw - 12px),12px) 0;outline-offset:-3px
+ }
+ header .actions button::after,header #theme-toggle::after{content:"";position:absolute;inset:-6px 0}
+ /* The view and theme switches share a 30px track and 35px between icon centres. */
+ #views{
+   position:relative;inset:auto;display:grid;grid-template-columns:repeat(3,35px);
+   place-content:center;width:100px;height:30px;max-height:none;padding:0;
+   overflow:visible;background:var(--track);box-shadow:none;border-radius:15px;animation:none
+ }
+ #views::before{
+   content:"";position:absolute;top:2px;left:2px;width:26px;height:26px;border-radius:50%;
+   background:var(--surface);box-shadow:0 1px 2px #0001;transition:transform .22s var(--ease)
+ }
+ #views[data-current=albums]::before{transform:translateX(35px)}
+ #views[data-current=list]::before{transform:translateX(70px)}
+ #views button{
+   position:relative;justify-content:center;color:#585854;
+   height:42px;padding:0;gap:0;outline-offset:-4px;touch-action:manipulation
+ }
+ #views button:is(:hover,:focus-visible,[aria-current=true]){background:transparent}
+ #views button[aria-current=true]{color:var(--ink)}
+ #views [aria-current=true]::after{content:none}
+ #views button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ #views svg{width:16px;height:16px;margin:0;stroke-width:1.9}
  #compact button{font-size:clamp(12px,3.48vw,15px)}
- .intro{width:min(80vw,320px)}
- body:not(.reading) header h1{background:var(--surface)}
+ #compact .random-pair{flex:1;min-width:clamp(74px,23.5vw,95px)}
 }
 @media(max-width:360px){
- #compact .clear{flex-basis:20px}#compact .filter-pair{flex:1.5}
- #view-switch{font-size:13px;padding-inline:8px;gap:6px}
- header{column-gap:6px}
+ #compact .clear{flex-basis:20px}
+ .actions button.pill,#manage{font-size:13px}
+}
+@media(max-height:559px){
+ #gallery-shell{--bar-height:44px}
+ #gallery-title{padding-top:9px;font-size:24px}
+}
+@media(max-width:919px),(max-height:559px){
+ #archive-gate gallery-theme{left:50%;width:65px;transform:translateX(-50%)}
+}
+@media(min-width:480px){
+ #archive-gate[data-fit=short] gallery-theme{left:auto;transform:none}
+}
+@media(forced-colors:active){
+ #views button[aria-current=true]{outline:2px solid Highlight}
 }
 /* Albums and search */
 .pagebody h2{font-weight:500;letter-spacing:-.04em}
@@ -200,7 +236,6 @@ header h1{grid-area:title;color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 va
  .album-info strong{font-size:17px}.album-info span{font-size:12px}
  #search-area{margin:0 8px 15px}
  #found{position:absolute;top:100%;right:0;font-size:11px}
- #page.list-view .pagebody{padding-top:calc(var(--top) + 90px)}
 }
 /* Separate editing and upload sheets */
 #photo-manager{color-scheme:inherit;--pm-ink:var(--ink);--pm-muted:var(--muted);--pm-line:var(--line);--pm-red:var(--red);background:var(--surface);border:0;font:400 18px/1.25 var(--title-font);border-radius:24px 24px 0 0;
