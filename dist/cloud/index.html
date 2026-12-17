@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#fff">
-  <script src="theme.js?v=9"></script>
+  <meta name="color-scheme" content="only light">
+  <script src="theme.js?v=21"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300..700&amp;family=Nunito:wght@300;400&amp;display=swap" rel="stylesheet">
@@ -29,9 +30,11 @@
   <link rel="stylesheet" href="gallery.css?v=19">
   <link rel="stylesheet" href="gate.css">
   <link rel="stylesheet" href="manage.css?v=20">
-  <link rel="stylesheet" href="memories.css?v=20">
+  <link rel="stylesheet" href="memories.css?v=21">
   <link rel="stylesheet" href="picker.css?v=12">
-  <script type="module" src="gallery.js?v=20"></script>
+  <link rel="stylesheet" href="letters.css?v=21">
+  <link rel="stylesheet" href="letters-editor.css?v=21">
+  <script type="module" src="gallery.js?v=21"></script>
 </head>
 <body>
   <noscript>Enable JavaScript to open Zach &amp; Nono.</noscript>
@@ -56,7 +59,7 @@
                 <button data-view="list"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span>List view</span></button>
               </nav>
             </div>
-            <gallery-theme></gallery-theme>
+            <gallery-collection></gallery-collection>
             <div id="gallery-actions" class="actions">
               <button id="manage" class="pill">Edit</button>
               <button id="upload" class="pill">Upload</button>
@@ -109,6 +112,11 @@
     </nav>
     <div id="scrim" hidden></div>
     <div id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="caption" aria-describedby="note-text">
+      <article id="letter-reader" tabindex="0" hidden>
+        <h2 id="letter-title"></h2>
+        <div id="letter-body"></div>
+        <footer id="letter-details"></footer>
+      </article>
       <figure>
         <div id="photo-note" hidden><p id="note-text" aria-live="polite"></p></div>
         <button id="zoom" aria-label="Enlarge"><img id="preview" alt=""><img id="large" alt=""></button>

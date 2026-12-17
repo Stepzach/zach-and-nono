@@ -1,0 +1,70 @@
+#photo-manager.pm-letters textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: clamp(140px, calc(var(--pm-height) * .31), 340px);
+  min-height: 100px;
+  resize: vertical;
+  overflow-y: auto;
+  scroll-margin-block: 10px;
+  padding: 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--quiet);
+  color: var(--ink);
+  font: 400 19px/1.45 var(--title-font);
+  scrollbar-width: thin;
+}
+#photo-manager.pm-letters textarea::placeholder { color: var(--muted) }
+#photo-manager.pm-letters.pm-short textarea {
+  height: clamp(70px, calc(var(--pm-height) * .4), 190px);
+  min-height: 70px;
+  max-height: max(70px, calc(var(--pm-height) - 155px));
+}
+#photo-manager.pm-letters .pm-body:has(.pm-letter-list) { padding-bottom: max(16px, env(safe-area-inset-bottom)) }
+#photo-manager .pm-letter-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 12px;
+}
+#photo-manager .pm-letter-list button {
+  display: flex;
+  min-width: 0;
+  text-align: left;
+  color: var(--ink);
+  background: var(--card);
+  border-radius: 14px;
+}
+@media (hover:hover) {
+  #photo-manager .pm-letter-list button:hover { background: var(--quiet) }
+}
+#photo-manager .pm-letter-summary {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 17px 16px 14px;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  font: 400 17px/1.3 var(--title-font);
+}
+#photo-manager .pm-letter-summary strong {
+  font: 500 21px/1.12 var(--title-font);
+  letter-spacing: -.03em;
+}
+#photo-manager .pm-letter-summary strong,
+#photo-manager .pm-letter-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+#photo-manager .pm-letter-meta {
+  margin-top: auto;
+  padding-top: 4px;
+  color: var(--muted);
+  font: 300 13px/1.35 var(--label);
+}
+#photo-manager .pm-stack > .pm-letter-summary {
+  border-radius: 14px;
+  background: var(--card);
+}

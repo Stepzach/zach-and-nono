@@ -1,5 +1,5 @@
-import { api, setImage, monthNames, dateText } from './api.js?v=14';
-import { canonicalCategory } from './categories.js?v=14';
+import { api, setImage, monthNames, dateText } from './api.js?v=21';
+import { canonicalCategory, categoryNames } from './categories.js?v=14';
 import { captureDate } from './capture.js';
 import { compressPhoto } from './compress.js';
 
@@ -40,12 +40,15 @@ function image(src, alt = '') {
   return img;
 }
 
-export function showManager({ albums, mode='edit', onChange }) {
+export function showManager({ albums, mode='edit', notes=false, onChange }) {
   if (document.querySelector('#photo-manager[open]')) return;
   const keyFor = name => name.trim().replace(/\s+/g,' ').replace(/’/g,"'").toLowerCase();
-  const names = [...new Set(albums.map(a => canonicalCategory(a.name)).filter(Boolean))]
+  const choices = albums.map(a => canonicalCategory(a.name)).filter(Boolean);
+  if (notes) choices.push(...categoryNames);
+  const names = [...new Set(choices)]
     .sort((a, b) => a.localeCompare(b, 'en'));
   const library = [...new Map(albums.flatMap(a => a.photos.map(p => [p.id, p]))).values()];
+  if (notes) library.sort((a, b) => b.year-a.year || b.month-a.month || (b.createdAt || 0)-(a.createdAt || 0));
   let pendingPhoto;
   let changed = false;
   let writing = false;
@@ -56,7 +59,8 @@ export function showManager({ albums, mode='edit', onChange }) {
 
   const dlg = element('dialog');
   dlg.id = 'photo-manager';
-  dlg.dataset.mode = mode;
+  dlg.dataset.mode = notes ? 'edit' : mode;
+  if (notes) dlg.classList.add('pm-letters');
   dlg.setAttribute('aria-labelledby', 'pm-title');
   const heading = element('div', 'pm-heading');
   const title = element('h2', '', 'Edit photos');
@@ -79,7 +83,7 @@ export function showManager({ albums, mode='edit', onChange }) {
   }
   dlg.addEventListener('click', event => {
     event.stopPropagation();
-    if (event.target !== dlg || writing || preparing || pendingPhoto) return;
+    if (event.target !== dlg || writing || preparing || pendingPhoto || (notes && body.querySelector('form'))) return;
     const rect = dlg.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right ||
         event.clientY < rect.top || event.clientY > rect.bottom) dlg.close();
@@ -100,7 +104,7 @@ export function showManager({ albums, mode='edit', onChange }) {
     dlg.style.setProperty('--pm-top', Math.max(0, Math.round(viewport.offsetTop)) + 'px');
     dlg.classList.toggle('pm-short', height < 510);
     const focused = document.activeElement;
-    if (!body.contains(focused) || !focused.matches('input,select')) return;
+    if (!body.contains(focused) || !focused.matches('input,select,textarea')) return;
     const field = focused.getBoundingClientRect(), bounds = body.getBoundingClientRect();
     if (field.bottom > bounds.bottom - 8) body.scrollTop += field.bottom - bounds.bottom + 8;
     else if (field.top < bounds.top + 8) body.scrollTop -= bounds.top + 8 - field.top;
@@ -160,7 +164,7 @@ export function showManager({ albums, mode='edit', onChange }) {
   async function save(path, method, data, onSaved = finish) {
     if (writing || closed) return;
     busy(true);
-    announce(method === 'POST' ? 'Uploading…' : 'Saving…');
+    announce(method === 'POST' && !notes ? 'Uploading…' : 'Saving…');
     try {
       await request(path, method, data);
     } catch (error) {
@@ -180,7 +184,8 @@ export function showManager({ albums, mode='edit', onChange }) {
     body.scrollTop = 0;
     actions.replaceChildren(...buttons);
     footer.hidden = !buttons.length;
-    title.textContent = name==='upload' ? 'Upload photo' : 'Edit photos';
+    if (notes) title.textContent = name==='upload' ? 'Write a note' : name==='letter' ? 'Edit note' : 'Edit notes';
+    else title.textContent = name==='upload' ? 'Upload photo' : 'Edit photos';
     heading.replaceChildren(title, close);
   }
 
@@ -482,8 +487,7 @@ export function showManager({ albums, mode='edit', onChange }) {
     return pick;
   }
 
-  function edit(item, goBack) {
-    const form = element('form', 'pm-stack pm-edit');
+  function photoFields(form, item) {
     const wrap = element('div', 'pm-preview-wrap');
     const preview = image(item.src, item.alt || item.category);
     preview.className = 'pm-edit-preview';
@@ -493,37 +497,81 @@ export function showManager({ albums, mode='edit', onChange }) {
       preview.width = item.width;
       preview.height = item.height;
     }
-    const back = headerButton('All photos', goBack, 'pm-back', 'M20 12H4m7-7-7 7 7 7');
     wrap.append(preview);
     const input = caption(item.caption);
     form.append(wrap, field('Note', input));
+    return { preview, readContent: () => ({ caption: input.value.trim() }) };
+  }
+
+  function letterFields(form, item) {
+    const subject = element('input');
+    subject.type = 'text';
+    subject.maxLength = 100;
+    subject.value = item.title || '';
+    const text = element('textarea');
+    text.maxLength = 12000;
+    text.value = item.text || '';
+    text.required = true;
+    text.placeholder = 'Write your note…';
+    form.append(field('Title (optional)', subject), field('Note', text));
+    function readContent() {
+      if (!text.value.trim()) {
+        announce('Write a note before saving.', true);
+        text.focus();
+        return null;
+      }
+      return { title: subject.value.trim(), text: text.value.trim() };
+    }
+    return { readContent };
+  }
+
+  function letterSummary(item) {
+    const summary = element('span', 'pm-letter-summary');
+    if (item.title) summary.append(element('strong', '', item.title));
+    const text = item.text.replace(/\s+/g, ' ').trim();
+    summary.append(element('span', 'pm-letter-excerpt', text.length > 180 ? text.slice(0, 180) + '…' : text));
+    summary.append(element('span', 'pm-letter-meta', [...(item.categories || [item.category]), dateText(item)].join(' · ')));
+    return summary;
+  }
+
+  function edit(item, goBack) {
+    const form = element('form', 'pm-stack pm-edit');
+    const { preview, readContent } = notes ? letterFields(form, item) : photoFields(form, item);
     const read = details(form, item);
-    const path = 'photos/' + encodeURIComponent(item.id);
+    const path = goBack ? (notes ? 'notes/' : 'photos/') + encodeURIComponent(item.id) : 'notes';
     const submit = button('Save', () => form.requestSubmit(), 'pm-primary');
     form.onsubmit = event => {
       event.preventDefault();
+      const content = readContent();
+      if (!content) return;
       const metadata = read();
       if (!metadata) return;
-      const updates = { ...metadata, caption: input.value.trim() };
+      const updates = { ...metadata, ...content };
+      if (!goBack) return save(path, 'POST', updates);
       return save(path, 'PATCH', updates, () => {
         Object.assign(item, updates);
         goBack();
       });
     };
+    if (!goBack) {
+      show('upload', form, submit);
+      return;
+    }
+    const back = headerButton(notes ? 'All notes' : 'All photos', goBack, 'pm-back', 'M20 12H4m7-7-7 7 7 7');
     const erase = button('Delete', () => {
       const confirmation = element('div', 'pm-stack');
-      confirmation.append(preview, element('h3', '', 'Delete this photo?'),
+      confirmation.append(notes ? letterSummary(item) : preview, element('h3', '', notes ? 'Delete this note?' : 'Delete this photo?'),
         element('p', 'pm-note', 'This removes it from the gallery for everyone. You can’t undo this.'));
       const cancel = button('Cancel', () => {
-        wrap.append(preview);
+        if (preview) form.querySelector('.pm-preview-wrap').append(preview);
         showForm();
         erase.focus();
       }, 'pm-link');
-      show('edit', confirmation, cancel, button('Delete', () => save(path, 'DELETE'), 'pm-primary pm-danger'));
+      show(notes ? 'letter' : 'edit', confirmation, cancel, button('Delete', () => save(path, 'DELETE'), 'pm-primary pm-danger'));
       cancel.focus();
     }, 'pm-delete');
     function showForm() {
-      show('edit', form, erase, submit);
+      show(notes ? 'letter' : 'edit', form, erase, submit);
       heading.prepend(back);
     }
     showForm();
@@ -536,20 +584,26 @@ export function showManager({ albums, mode='edit', onChange }) {
     search.type = 'search';
     search.placeholder = 'Search notes, dates and albums';
     search.setAttribute('aria-label', search.placeholder);
-    const grid = element('div', 'pm-grid');
-    const empty = element('p', 'pm-note', 'No photos found.');
+    const grid = element('div', notes ? 'pm-letter-list' : 'pm-grid');
+    const empty = element('p', 'pm-note', notes ? 'No notes found.' : 'No photos found.');
     panel.append(search, grid, empty);
     const searchText = new Map();
-    const tiles = library.map((photo, i) => {
+    const searchable = value => keyFor(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const tiles = library.map((item, i) => {
       // Keep the open editor current without rebuilding the gallery behind it.
-      const p = { ...photo };
-      const thumb = image(p.src);
-      const badge = element('span', 'note-badge');
-      badge.setAttribute('aria-hidden', 'true');
+      const p = { ...item };
       function updateLabel() {
-        const details = [p.alt || 'Photo ' + (i + 1), ...(p.categories || [p.category]), dateText(p)];
+        const tags = [...(p.categories || [p.category]), dateText(p)];
+        if (notes) {
+          tile.replaceChildren(letterSummary(p));
+          searchText.set(tile, searchable([p.title, p.text, ...tags].join(' ')));
+          return;
+        }
+        const thumb = tile.querySelector('img');
+        const badge = tile.querySelector('.note-badge');
+        const details = [p.alt || 'Photo ' + (i + 1), ...tags];
         badge.hidden = !p.caption?.trim();
-        searchText.set(tile, [...details, p.caption].join(' ').toLowerCase());
+        searchText.set(tile, searchable([...details, p.caption].join(' ')));
         if (!badge.hidden) details.push('Has a note');
         const info = details.join(', ');
         tile.title = info;
@@ -562,18 +616,22 @@ export function showManager({ albums, mode='edit', onChange }) {
           filterTiles();
           show('edit', panel);
           body.scrollTop = scroll;
-          // The updated photo may no longer match the current search.
+          // The updated item may no longer match the current search.
           const target = tile.hidden ? tiles.find((t,j) => j > i && !t.hidden) || tiles.findLast(t => !t.hidden) : tile;
           (target || close).focus({preventScroll:true});
         });
       });
+      if (!notes) {
+        const badge = element('span', 'note-badge');
+        badge.setAttribute('aria-hidden', 'true');
+        tile.append(image(p.src), badge);
+      }
       updateLabel();
-      tile.append(thumb, badge);
       grid.append(tile);
       return tile;
     });
     function filterTiles() {
-      const key = search.value.trim().toLowerCase();
+      const key = searchable(search.value);
       for (const tile of tiles) tile.hidden = !searchText.get(tile).includes(key);
       empty.hidden = tiles.some(tile => !tile.hidden);
     }
@@ -582,8 +640,12 @@ export function showManager({ albums, mode='edit', onChange }) {
     show('edit', panel);
   }
 
-  const pick = mode === 'upload' ? showUpload() : null;
-  if (!pick) browse();
+  let pick;
+  if (mode === 'edit') browse();
+  else if (notes) {
+    const now = new Date();
+    edit({month: now.getMonth() + 1, year: now.getFullYear()});
+  } else pick = showUpload();
   dlg.showModal();
   viewport?.addEventListener('resize', scheduleFit);
   viewport?.addEventListener('scroll', scheduleFit);

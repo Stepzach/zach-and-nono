@@ -76,16 +76,18 @@ function fixture(t) {
   // Each fixture runs a new Worker isolate against a fresh database.
   const loaded = import('./worker.mjs?case=' + encodeURIComponent(t.name));
   const env = { GALLERY_PIN: PIN, DB: database(t), PHOTOS: new MemoryKV() };
-  const request = async (method, path, body, token, origin = ORIGIN) => {
+  const request = async (method, path, body, token, origin = ORIGIN, confirmed = true) => {
     const headers = new Headers({
       Origin: origin,
       'CF-Connecting-IP': '192.0.2.15',
-      'X-Gallery': '1', 'X-Confirm-Delete':'permanent',
+      'X-Gallery': '1',
     });
+    if (confirmed) headers.set('X-Confirm-Delete', 'permanent');
     if (token) headers.set('Authorization', 'Bearer ' + token);
     if (body != null && !(body instanceof FormData)) {
       headers.set('Content-Type', 'application/json');
       body = JSON.stringify(body);
+      headers.set('Content-Length', String(Buffer.byteLength(body)));
     }
     const req = new Request('https://gallery.example.test/api/' + path, { method, headers, body });
     const promises = [];
@@ -100,7 +102,7 @@ function fixture(t) {
     const { token } = await response.json();
     assert.equal(typeof token, 'string');
     assert(token.length >= 24);
-    return (method, path, body) => request(method, path, body, token);
+    return (method, path, body, confirmed) => request(method, path, body, token, ORIGIN, confirmed);
   };
   return { request, login, env };
 }
@@ -137,6 +139,7 @@ test('private state, media and edits all require authentication', async t => {
   for (const [method, path] of [
     ['GET', 'state'], ['GET', 'media/' + ORIGINAL + '/thumb'], ['POST', 'photos'],
     ['PATCH', 'photos/' + ORIGINAL], ['DELETE', 'photos/' + ORIGINAL],
+    ['POST', 'notes'], ['PATCH', 'notes/' + ORIGINAL.repeat(2)], ['DELETE', 'notes/' + ORIGINAL.repeat(2)],
     ['POST', 'photos/' + ORIGINAL + '/restore'],
   ]) assert.equal((await request(method, path)).status, 401, method + ' ' + path);
   assert.equal((await request('GET', 'state', null, 'invalid-session')).status, 401);
@@ -315,4 +318,71 @@ test('enforces unique active categories, a valid primary and the three-category 
   assert.equal((await call('POST', 'photos', multipart({ ...details, categories: 'invalid json' }))).status, 400);
   assert.equal(env.PHOTOS.entries.size, 0);
   assert.deepEqual(await photos(call), []);
+});
+
+const note = {text: 'A walk by the canal.\n\nA picnic by the river.', categories:['London','Together'], year:2026, month:8};
+async function notes(call) {
+  const state = await (await expectOK(await call('GET', 'state'))).json();
+  assert(Array.isArray(state.notes));
+  return state.notes;
+}
+
+test('notes persist across sessions, edit independently and require explicit permanent deletion', async t => {
+  const {login, env} = fixture(t);
+  const first = await login(), second = await login();
+  assert.deepEqual(await notes(first), []);
+  const response = await first('POST', 'notes', {...note, text:'  '+note.text+'  '});
+  assert.equal(response.status, 201);
+  const {id} = await response.json();
+  assert.match(id,/^[a-f0-9]{32}$/);
+  const path = 'notes/'+id;
+  const [saved] = await notes(second);
+  assert(saved.createdAt > 0);
+  assert.deepEqual(saved, {...note,id,title:'',category:'London',createdAt:saved.createdAt,deletedAt:null});
+  const revised = {title:'A picnic',text:'This afternoon 🌿',categories:['Paris','Food','Holidays'],year:2025,month:4};
+  await expectOK(await second('PATCH', path, {...revised,title:'  A picnic  ', createdAt:1}));
+  assert.deepEqual(await notes(first), [{...saved,...revised,category:'Paris'}]);
+  assert.equal((await first('DELETE', path, undefined, false)).status,409);
+  assert.equal((await notes(first)).length,1);
+  await expectOK(await second('DELETE', path));
+  assert.deepEqual(await notes(first), []);
+  assert.equal(env.DB.prepare('SELECT COUNT(*) AS n FROM notes').first('n'),0);
+  assert.equal((await first('DELETE', path)).status,404);
+  assert.equal((await first('PATCH', path, note)).status,404);
+  assert.equal((await first('PATCH', 'notes/letter-02',note)).status,404);
+  assert.deepEqual(await photos(first),[]);
+  assert.equal(env.PHOTOS.entries.size,0);
+});
+
+test('notes validate text, title, date, unique tags and full-size Unicode while keeping photo caption limits', async t => {
+  const call = await fixture(t).login();
+  for (const invalid of [
+    {text:undefined},{text:'  \n\t '},{text:42},{text:'a'.repeat(12001)},
+    {title:123},{title:'a'.repeat(101)},{year:202},{year:[2026]},{month:13},{month:-1},{month:4.5},{month:false},
+    {categories:[]},{categories:['Together','me and nono']},{category:'Goofy Nono'},
+    {categories:['one','two','three','four']},{categories:['random']}
+  ]) assert.equal((await call('POST','notes',{...note,...invalid})).status,400);
+  assert.equal((await call('POST','notes',{...note,text:'z'.repeat(66000)})).status,413);
+  assert.equal((await call('PATCH','photos/'+ORIGINAL,{...details,caption:'x'.repeat(201)})).status,400);
+  assert.deepEqual(await notes(call),[]);
+  const text='🌷'.repeat(12000),title='É'.repeat(100);
+  const {id} = await (await expectOK(await call('POST','notes',{...note,title,text}))).json();
+  assert.equal((await call('PATCH','notes/'+id,{...note,text:''})).status,400);
+  assert.equal((await notes(call))[0].text,text);
+});
+
+test('imported D1 letters can share IDs with photos without affecting captions, media or timestamps', async t => {
+  const {login,env}=fixture(t);
+  const call=await login();
+  const {id}=await (await expectOK(await call('POST','photos',multipart()))).json();
+  env.DB.prepare('INSERT INTO notes(id,title,text,category,categories,year,month,createdAt) VALUES(?,?,?,?,?,?,?,?)')
+    .bind(id,'My letter',note.text,'London',JSON.stringify(note.categories),2026,8,12345).run();
+  const before=await photos(call);
+  assert.equal((await notes(call))[0].text,note.text);
+  await expectOK(await call('PATCH','notes/'+id,{...note,text:'A revised letter.'}));
+  assert.equal((await notes(call))[0].createdAt,12345);
+  await expectOK(await call('DELETE','notes/'+id));
+  assert.deepEqual(await notes(call),[]);
+  assert.deepEqual(await photos(call),before);
+  assert.equal(env.PHOTOS.entries.size,2);
 });

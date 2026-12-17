@@ -1,70 +1,59 @@
-// Match Resonance's local schedule, with a manual choice until the next change.
+// One switch for the entrance and the gallery. The URL also records the choice
+// for shared links and the browser's Back and Forward buttons.
 (() => {
-  const key = 'zach-nono-theme-override';
-  const root = document.documentElement;
-  const color = document.querySelector('meta[name="theme-color"]');
-  let override, timer;
+  const inNotes = () => /^#notes(?:\/|$)/.test(location.hash);
+  let pending;
 
-  function load() {
-    try { override = JSON.parse(localStorage.getItem(key)); }
-    catch { /* Keep the in-memory choice when storage is unavailable. */ }
-  }
-
-  function nextBoundary(now) {
-    const next = new Date(now);
-    const hour = now.getHours();
-    if (hour >= 19) next.setDate(next.getDate() + 1);
-    next.setHours(hour >= 7 && hour < 19 ? 19 : 7, 0, 0, 0);
-    return next.getTime();
-  }
-
-  function sync() {
-    const now = new Date();
-    const hour = now.getHours();
-    const automatic = hour >= 7 && hour < 19 ? 'light' : 'dark';
-    const manual = override?.expiresAt > now && ['light', 'dark'].includes(override.theme);
-    const theme = manual ? override.theme : automatic;
-    root.dataset.theme = theme;
-    color.content = theme === 'dark' ? '#141416' : '#ffffff';
-    document.querySelectorAll('gallery-theme').forEach(toggle => toggle.reflectTheme());
-    clearTimeout(timer);
-    timer = setTimeout(sync, nextBoundary(now) - now + 100);
-  }
-
-  // The gate and gallery replace each other and the gallery remounts after edits.
-  customElements.define('gallery-theme', class extends HTMLElement {
+  customElements.define('gallery-collection', class extends HTMLElement {
     connectedCallback() {
       this.innerHTML = `
-        <button id="theme-toggle" type="button" role="switch" aria-label="Dark mode">
-          <svg class="sun" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="3.5" fill="currentColor"/>
-            <path d="M12 2.5v2M12 19.5v2M4.5 4.5l1.4 1.4M18.1 18.1l1.4 1.4M2.5 12h2M19.5 12h2M4.5 19.5l1.4-1.4M18.1 5.9l1.4-1.4"/>
+        <button id="collection-toggle" type="button" role="switch" aria-label="Show notes" aria-description="Switch between photos and notes">
+          <svg class="photos-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2.75" y="3.5" width="18.5" height="17" rx="3"/>
+            <circle cx="8.25" cy="9" r="1.7"/>
+            <path d="m3.5 18 4-4 3 3 6.5-7 4 4.5"/>
           </svg>
-          <svg class="moon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20.8 17.2A10.5 10.5 0 0 1 9 1.9a10.5 10.5 0 1 0 11.8 15.3Z"/>
+          <svg class="notes-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 2.5h8.25L20 7.25V19a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 19V5a2.5 2.5 0 0 1 2.5-2.5Z"/>
+            <path d="M14.5 3v5h5M8 12h8m-8 4h5.5"/>
           </svg>
         </button>`;
       this.button = this.querySelector('button');
-      this.button.onclick = () => {
-        const theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-        override = {theme, expiresAt: nextBoundary(new Date())};
-        try { localStorage.setItem(key, JSON.stringify(override)); } catch {}
-        sync();
+      this.button.onclick = () => this.select(!inNotes());
+      this.button.onkeydown = event => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        this.select(event.key === 'ArrowRight');
       };
-      this.reflectTheme();
+      this.sync = () => {
+        const notes = inNotes();
+        this.button.setAttribute('aria-checked', String(notes));
+        this.button.title = notes ? 'Switch to photos' : 'Switch to notes';
+      };
+      this.sync();
+      window.addEventListener('hashchange', this.sync);
+
+      // The gallery replaces its toolbar when it switches collections.
+      if (pending?.notes === inNotes()) {
+        this.button.dataset.slide = pending.notes ? 'right' : 'left';
+        if (pending.focus) requestAnimationFrame(() => {
+          if (this.isConnected) this.button.focus({preventScroll: true});
+        });
+      }
+      pending = null;
     }
 
-    reflectTheme() {
-      const dark = root.dataset.theme === 'dark';
-      this.button.setAttribute('aria-checked', String(dark));
-      this.button.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+    select(notes) {
+      if (notes === inNotes()) return;
+      const route = location.hash.slice(1).replace(/^notes(?:\/|$)/, '').split('/')[0];
+      const view = route === 'albums' ? 'albums' : route === 'list' || route === 'grid' ? 'list' : '';
+      if (this.closest('header')) pending = {notes, focus: document.activeElement === this.button};
+      location.hash = [notes ? 'notes' : '', view].filter(Boolean).join('/');
+      this.sync();
+    }
+
+    disconnectedCallback() {
+      window.removeEventListener('hashchange', this.sync);
     }
   });
-
-  load();
-  sync();
-  window.addEventListener('storage', event => {
-    if (event.key === key || event.key === null) { load(); sync(); }
-  });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 })();

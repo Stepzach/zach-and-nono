@@ -2,10 +2,12 @@
 const origin = 'https://stepzach.github.io';
 const month = 30 * 86400000;
 const windowMs = 600000;
+const noteLimit = 65536; // Room for 12,000 four-byte characters and their metadata.
 const schema = [
   'CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS attempts (scope TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, uploaded INTEGER DEFAULT 0, caption TEXT, category TEXT, categories TEXT, year INTEGER, month INTEGER, width INTEGER, height INTEGER, createdAt INTEGER, deletedAt INTEGER)',
+  'CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, title TEXT, text TEXT, category TEXT, categories TEXT, year INTEGER, month INTEGER, createdAt INTEGER, deletedAt INTEGER)',
   'CREATE INDEX IF NOT EXISTS bin ON photos(deletedAt)'
 ];
 let ready = false;
@@ -20,10 +22,10 @@ async function hash(text) {
   const bytes = await crypto.subtle.digest('SHA-256', encode.encode(text));
   return Array.from(new Uint8Array(bytes), v => v.toString(16).padStart(2, '0')).join('');
 }
-async function smallJSON(req) {
+async function smallJSON(req, limit = 24576) {
   if (!/^application\/json\b/i.test(req.headers.get('content-type') || '')) return null;
   const text = await req.text();
-  if (text.length > 24576) return null;
+  if (text.length > limit) return null;
   try { return JSON.parse(text); } catch { return null; }
 }
 async function signIn(req, env, now) {
@@ -64,18 +66,47 @@ function categoryName(value) {
     default: return name;
   }
 }
-function fields(input) {
-  if (typeof input?.caption !== 'string') return null;
-  const caption = input.caption.trim();
+function metadata(input) {
   const names = input.categories === undefined ? [input.category] : input.categories;
   if (!Array.isArray(names) || names.length < 1 || names.length > 3) return null;
   const categories = names.map(categoryName);
   if (categories.includes('') || new Set(categories.map(s => s.toLowerCase())).size !== categories.length) return null;
   if (input.category !== undefined && categoryName(input.category) !== categories[0]) return null;
-  if (caption.length > 200 || !/^[1-9]\d{3}$/.test(String(input.year))) return null;
+  if (!['number','string'].includes(typeof input.year) || !/^[1-9]\d{3}$/.test(String(input.year))) return null;
+  if (input.month != null && !['number','string'].includes(typeof input.month)) return null;
   const m = Number(input.month ?? 0);
   if (!Number.isInteger(m) || m < 0 || m > 12) return null;
-  return [caption, categories[0], JSON.stringify(categories), Number(input.year), m];
+  return [categories[0], JSON.stringify(categories), Number(input.year), m];
+}
+function fields(input) {
+  if (typeof input?.caption !== 'string') return null;
+  const caption = input.caption.trim();
+  const meta = metadata(input);
+  return meta && caption.length <= 200 ? [caption, ...meta] : null;
+}
+
+async function writeNote(req, db, id, now) {
+  const missingNote = () => fail(404, 'Note not found. Refresh the gallery.');
+  let op;
+  if (req.method === 'DELETE' && id) {
+    if (req.headers.get('X-Confirm-Delete') !== 'permanent') return fail(409, 'Refresh the gallery before deleting.');
+    op = db.prepare('DELETE FROM notes WHERE id=?').bind(id);
+  } else if (req.method === (id ? 'PATCH' : 'POST')) {
+    const input = await smallJSON(req, noteLimit);
+    if (typeof input?.text !== 'string' || (input.title !== undefined && typeof input.title !== 'string')) return invalid();
+    const title = input.title?.trim() || '', text = input.text.trim();
+    if (!text || [...text].length > 12000 || [...title].length > 100) return invalid();
+    const meta = metadata(input);
+    if (!meta) return invalid();
+    if (!id) {
+      id = random();
+      await db.prepare('INSERT INTO notes(id,title,text,category,categories,year,month,createdAt) VALUES(?,?,?,?,?,?,?,?)')
+        .bind(id, title, text, ...meta, now).run();
+      return json({id}, 201);
+    }
+    op = db.prepare('UPDATE notes SET title=?,text=?,category=?,categories=?,year=?,month=? WHERE id=?').bind(title, text, ...meta, id);
+  } else return missingNote();
+  return (await op.run()).meta.changes ? json({ok:true}) : missingNote();
 }
 
 // Inspect the image data instead of trusting the filename or the browser's MIME field.
@@ -98,7 +129,9 @@ async function upload(req, env, now) {
   if (!meta) return invalid();
   const width = Number(data.get('width')), height = Number(data.get('height'));
   if (![width, height].every(v => Number.isInteger(v) && v > 0 && v <= 1920)) return invalid();
-  const id = random(), files = [];
+  const id = random();
+  /** @type {Array<[string, Uint8Array]>} */
+  const files = [];
   for (const [kind, limit] of [['thumb', 100000], ['full', 1500000]]) {
     const file = data.get(kind);
     if (!file?.size || file.size > limit) return fail(413, 'Choose a smaller image.');
@@ -138,7 +171,9 @@ async function route(req, env, ctx) {
   if (method === 'OPTIONS') return new Response(null, {status: 204});
   if (!configured) return fail(503, 'Gallery temporarily unavailable.');
   if (method !== 'GET' && req.headers.get('X-Gallery') !== '1') return denied();
-  if (Number(req.headers.get('content-length')) > (path === '/api/photos' ? 1650000 : 24576)) return fail(413, 'Request too large.');
+  const note = /^\/api\/notes(?:\/([a-f0-9]{32}))?$/.exec(path);
+  const limit = path === '/api/photos' ? 1650000 : note ? noteLimit : 24576;
+  if (Number(req.headers.get('content-length')) > limit) return fail(413, 'Request too large.');
   const login = path === '/api/session' && method === 'POST';
   const auth = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.get('Authorization') || '');
   if (!login && !auth) return denied();
@@ -163,14 +198,18 @@ async function route(req, env, ctx) {
     return json({ok:true});
   }
   if (path === '/api/state' && method === 'GET') {
-    const rows = await db.prepare('SELECT * FROM photos WHERE uploaded=0 OR deletedAt IS NULL ORDER BY createdAt DESC').all();
+    const [photos, notes] = await db.batch([
+      db.prepare('SELECT * FROM photos WHERE uploaded=0 OR deletedAt IS NULL ORDER BY createdAt DESC'),
+      db.prepare('SELECT * FROM notes ORDER BY createdAt DESC')
+    ]);
     ctx.waitUntil(cleanup(env, cutoff));
     // Legacy rows keep null here so the gallery can apply its curated defaults.
-    for (const photo of rows.results) {
-      if (photo.categories !== null) photo.categories = JSON.parse(photo.categories);
+    for (const item of [...photos.results, ...notes.results]) {
+      if (item.categories !== null) item.categories = JSON.parse(item.categories);
     }
-    return json({photos:rows.results});
+    return json({photos:photos.results, notes:notes.results});
   }
+  if (note) return writeNote(req, db, note[1], now);
   if (path === '/api/photos' && method === 'POST') return upload(req, env, now);
   const media = /^\/api\/media\/([a-f0-9]{32})\/(thumb|full)$/.exec(path);
   if (media && method === 'GET') {

@@ -1,4 +1,4 @@
-import { categoryNames, photoCategories } from './categories.js?v=14';
+import { categoryNames, photoCategories, canonicalCategory } from './categories.js?v=14';
 import { originalMonths } from './months.js?v=6';
 
 export const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -91,10 +91,27 @@ export function mergeArchive(albums, state) {
   return [...groups.values()];
 }
 
+// Share the gallery's album navigation while keeping letters and photo captions independent.
+export function noteAlbums(rows = []) {
+  const albums = new Map();
+  for (const row of rows) {
+    if (row.deletedAt || !row.text?.trim()) continue;
+    const categories = [...new Set((row.categories ?? [row.category]).map(canonicalCategory).filter(Boolean))];
+    if (!categories.length) categories.push('Together');
+    const item = {...row, title: row.title || '', categories, category:categories[0]};
+    for (const name of categories) {
+      if (!albums.has(name)) albums.set(name, {name, photos:[]});
+      albums.get(name).photos.push(item);
+    }
+  }
+  return [...albums.values()];
+}
+
 export async function readArchive() {
   const [archive, response] = await Promise.all([originals(), send('/api/state')]);
   if (!response.ok) throw new Error('Could not update photos');
-  return mergeArchive(archive, await response.json());
+  const state = await response.json();
+  return {photos:mergeArchive(archive, state), notes:noteAlbums(state.notes)};
 }
 export function api(path, options) { return send(path, options); }
 
