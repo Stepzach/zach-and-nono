@@ -2,7 +2,7 @@ import { categoryNames, albumCovers } from './categories.js?v=14';
 import { originalPosition } from './months.js?v=6';
 import { enter } from './gate.js?v=11';
 import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=14';
-import { showManager } from './manage.js?v=15';
+import { showManager } from './manage.js?v=17';
 
 // Only keyboard navigation needs a focus ring. A tap can also move focus in a dialog.
 document.addEventListener('pointerdown',event=>{

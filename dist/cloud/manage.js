@@ -163,18 +163,20 @@ export function showManager({ albums, mode='edit', onChange }) {
     return result;
   }
 
-  async function save(path, method, data) {
+  async function save(path, method, data, onSaved = finish) {
     if (writing || closed) return;
     busy(true);
     announce('Saving…');
     try {
       await request(path, method, data);
-      changed = true;
-      finish();
     } catch (error) {
-      busy(false);
       announce(error.message, true);
+      return;
+    } finally {
+      busy(false);
     }
+    changed = true;
+    onSaved();
   }
 
   function show(name, panel, ...buttons) {
@@ -560,7 +562,12 @@ export function showManager({ albums, mode='edit', onChange }) {
     form.onsubmit = event => {
       event.preventDefault();
       const metadata = read();
-      if (metadata) return save(path, 'PATCH', { ...metadata, caption: input.value.trim() });
+      if (!metadata) return;
+      const updates = { ...metadata, caption: input.value.trim() };
+      return save(path, 'PATCH', updates, () => {
+        Object.assign(item, updates);
+        goBack();
+      });
     };
     const erase = button('Delete', () => {
       const confirmation = element('div', 'pm-stack');
@@ -591,27 +598,39 @@ export function showManager({ albums, mode='edit', onChange }) {
     const grid = element('div', 'pm-grid');
     const empty = element('p', 'pm-note', 'No photos found.');
     panel.append(search, grid, empty);
-    const labels = library.map((p, i) => {
-      const info = [p.caption || p.alt || 'Photo ' + (i + 1), ...(p.categories || [p.category]), dateText(p)].join(', ');
+    const tiles = library.map((photo, i) => {
+      // Keep the open editor current without rebuilding the gallery behind it.
+      const p = { ...photo };
+      const thumb = image(p.src);
+      function updateLabel() {
+        const info = [p.caption || p.alt || 'Photo ' + (i + 1), ...(p.categories || [p.category]), dateText(p)].join(', ');
+        tile.title = info;
+        thumb.alt = info;
+      }
       const tile = button('', () => {
         const scroll = body.scrollTop;
         edit(p, () => {
+          updateLabel();
+          filterTiles();
           show('edit', panel);
           body.scrollTop = scroll;
-          tile.focus({preventScroll:true});
+          // The updated photo may no longer match the current search.
+          const target = tile.hidden ? tiles.find((t,j) => j > i && !t.hidden) || tiles.findLast(t => !t.hidden) : tile;
+          (target || close).focus({preventScroll:true});
         });
       });
-      tile.append(image(p.src, info));
-      tile.title = info;
+      updateLabel();
+      tile.append(thumb);
       grid.append(tile);
-      return { tile, info: info.toLowerCase() };
+      return tile;
     });
-    search.oninput = () => {
+    function filterTiles() {
       const key = search.value.trim().toLowerCase();
-      for (const row of labels) row.tile.hidden = !row.info.includes(key);
-      empty.hidden = labels.some(row => !row.tile.hidden);
-    };
-    search.oninput();
+      for (const tile of tiles) tile.hidden = !tile.title.toLowerCase().includes(key);
+      empty.hidden = tiles.some(tile => !tile.hidden);
+    }
+    search.oninput = filterTiles;
+    filterTiles();
     show('edit', panel);
   }
 
