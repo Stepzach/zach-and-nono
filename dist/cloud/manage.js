@@ -46,13 +46,11 @@ export function showManager({ albums, mode='edit', onChange }) {
   const names = [...new Set(albums.map(a => canonicalCategory(a.name)).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, 'en'));
   const library = [...new Map(albums.flatMap(a => a.photos.map(p => [p.id, p]))).values()];
-  const queue = new Set();
+  let pendingPhoto;
   let changed = false;
   let writing = false;
   let preparing = false;
-  let preparationCount = 0;
   let closed = false;
-  let screen;
   let openPicker;
   let pickerNumber = 0;
 
@@ -69,11 +67,8 @@ export function showManager({ albums, mode='edit', onChange }) {
   const footer = element('div', 'pm-footer');
   const status = element('p', 'pm-status');
   status.setAttribute('role', 'status');
-  const progress = element('progress');
-  progress.hidden = true;
-  progress.setAttribute('aria-label', 'Upload progress');
   const actions = element('div', 'pm-actions');
-  footer.append(progress, status, actions);
+  footer.append(status, actions);
   dlg.append(heading, body, footer);
   document.body.append(dlg);
   dlg.addEventListener('keydown', event => event.stopPropagation());
@@ -84,7 +79,7 @@ export function showManager({ albums, mode='edit', onChange }) {
   }
   dlg.addEventListener('click', event => {
     event.stopPropagation();
-    if (event.target !== dlg || writing || queue.size) return;
+    if (event.target !== dlg || writing || preparing || pendingPhoto) return;
     const rect = dlg.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right ||
         event.clientY < rect.top || event.clientY > rect.bottom) dlg.close();
@@ -121,12 +116,12 @@ export function showManager({ albums, mode='edit', onChange }) {
     if (frame != null) cancelAnimationFrame(frame);
     if (dlg.open) dlg.close();
     dlg.remove();
-    for (const row of queue) if (row.url) URL.revokeObjectURL(row.url);
-    queue.clear();
+    if (pendingPhoto) URL.revokeObjectURL(pendingPhoto.url);
+    pendingPhoto = null;
     if (changed) onChange();
   }
 
-  function announce(message = '', error = false) {
+  function announce(message = pendingPhoto ? '1 photo ready' : '', error = false) {
     status.classList.toggle('pm-error', error);
     status.textContent = message;
   }
@@ -136,7 +131,6 @@ export function showManager({ albums, mode='edit', onChange }) {
     close.disabled = value;
     heading.inert = body.inert = actions.inert = value;
     body.setAttribute('aria-busy', String(value));
-    if (!value) progress.hidden = true;
   }
 
   async function request(path, method = 'GET', data) {
@@ -166,7 +160,7 @@ export function showManager({ albums, mode='edit', onChange }) {
   async function save(path, method, data, onSaved = finish) {
     if (writing || closed) return;
     busy(true);
-    announce('Saving…');
+    announce(method === 'POST' ? 'Uploading…' : 'Saving…');
     try {
       await request(path, method, data);
     } catch (error) {
@@ -181,13 +175,12 @@ export function showManager({ albums, mode='edit', onChange }) {
 
   function show(name, panel, ...buttons) {
     openPicker?.hide();
-    screen = name;
     announce();
     body.replaceChildren(panel);
     body.scrollTop = 0;
     actions.replaceChildren(...buttons);
     footer.hidden = !buttons.length;
-    title.textContent = name==='upload' ? 'Upload photos' : 'Edit photos';
+    title.textContent = name==='upload' ? 'Upload photo' : 'Edit photos';
     heading.replaceChildren(title, close);
   }
 
@@ -313,12 +306,6 @@ export function showManager({ albums, mode='edit', onChange }) {
     }
     function open() {
       if (!creator.hidden && !addCustom()) return;
-      // Offer newly created categories on the other photos without selecting them.
-      const added = names.filter(name => !options.has(name));
-      if (added.length) {
-        added.forEach(addOption);
-        render();
-      }
       menu.hidden = false;
       trigger.setAttribute('aria-expanded','true');
       openPicker = {root, hide};
@@ -380,166 +367,120 @@ export function showManager({ albums, mode='edit', onChange }) {
     };
   }
 
-  const upload = element('form', 'pm-stack');
-  const picker = element('input');
-  picker.type = 'file';
-  picker.accept = 'image/*';
-  picker.multiple = true;
-  picker.hidden = true;
-  const pick = button('', () => picker.click(), 'pm-picker');
-  const pickLabel = element('strong');
-  const hint = element('span', '', 'Or drop them here');
-  pick.append(pickLabel, hint);
-  const rows = element('div', 'pm-rows');
-  const automatic = element('input');
-  automatic.type = 'checkbox';
-  automatic.checked = true;
-  const useCapture = element('label', 'pm-capture');
-  useCapture.append(automatic, element('span', '', 'Use the dates saved by the camera'));
-  automatic.onchange = updateUpload;
-  upload.append(picker, pick, useCapture, rows);
-  const send = button('', () => upload.requestSubmit(), 'pm-primary');
-  picker.onchange = () => {
-    prepare(Array.from(picker.files));
-    picker.value = '';
-  };
-  pick.ondragover = event => {
-    event.preventDefault();
-    pick.classList.add('pm-drag');
-  };
-  pick.ondragleave = () => pick.classList.remove('pm-drag');
-  pick.ondrop = event => {
-    event.preventDefault();
-    pick.classList.remove('pm-drag');
-    prepare(Array.from(event.dataTransfer.files));
-  };
+  function showUpload() {
+    const upload = element('form', 'pm-stack');
+    const picker = element('input');
+    picker.type = 'file';
+    picker.accept = 'image/*';
+    picker.hidden = true;
+    const pick = button('', () => picker.click(), 'pm-picker');
+    const label = element('strong', '', 'Choose a photo');
+    const hint = element('span', '', 'Or drop it here');
+    pick.append(label, hint);
+    upload.append(picker, pick);
+    const send = button('Upload photo', () => upload.requestSubmit(), 'pm-primary');
+    send.hidden = true;
 
-  function updateUpload() {
-    const ready = [...queue].filter(row => row.data);
-    const count = ready.length;
-    useCapture.hidden = !ready.some(row => row.captured);
-    const usingDates = automatic.checked && !useCapture.hidden;
-    for (const row of ready) {
-      const useCamera = usingDates && !!row.captured;
-      row.manual.hidden = useCamera;
-      for (const field of row.manual.querySelectorAll('input,select')) field.disabled = useCamera;
-      row.info.textContent = [usingDates ? (row.captured ? dateText(row.captured) : 'No camera date') : '', row.size].filter(Boolean).join(' · ');
-    }
-    send.disabled = preparing || !count;
-    send.hidden = !queue.size;
-    send.textContent = count <= 1 ? 'Upload photo' : 'Upload ' + count + ' photos';
-    pick.disabled = preparing;
-    pick.classList.toggle('pm-more', !!queue.size);
-    pickLabel.textContent = preparing ? 'Preparing ' + preparationCount :
-      queue.size ? '+ Add more photos' : 'Choose photos';
-    hint.hidden = !!queue.size;
-  }
+    picker.onchange = () => {
+      prepare(picker.files);
+      picker.value = '';
+    };
+    pick.ondragover = event => {
+      event.preventDefault();
+      pick.classList.add('pm-drag');
+    };
+    pick.ondragleave = () => pick.classList.remove('pm-drag');
+    pick.ondrop = event => {
+      event.preventDefault();
+      pick.classList.remove('pm-drag');
+      prepare(event.dataTransfer.files);
+    };
 
-  function remove(row) {
-    if (row.url) URL.revokeObjectURL(row.url);
-    row.node.remove();
-    queue.delete(row);
-    updateUpload();
-  }
-
-  async function prepare(files) {
-    if (preparing || writing || !files.length) return;
-    preparing = true;
-    announce();
-    for (const [index, file] of files.entries()) {
-      if (closed) break;
-      preparationCount = (index + 1) + ' / ' + files.length;
-      const row = { node: element('div', 'pm-stack pm-upload-item'), input: caption() };
-      row.node.setAttribute('role', 'group');
-      row.node.setAttribute('aria-label', file.name);
-      const summary = element('div', 'pm-row');
-      const preview = element('div', 'pm-preview');
-      const text = element('div', 'pm-row-text');
-      const info = element('span', 'pm-note', file.name);
-      row.input.setAttribute('aria-label', 'Note for ' + file.name);
-      const discard = button('×', () => remove(row), 'pm-cross');
-      discard.setAttribute('aria-label', 'Remove ' + file.name);
-      text.append(row.input, info);
-      summary.append(preview, text, discard);
-      row.node.append(summary);
-      queue.add(row);
-      rows.append(row.node);
-      updateUpload();
+    async function prepare(files) {
+      if (closed || preparing || writing || pendingPhoto || !files.length) return;
+      if (files.length !== 1) {
+        announce('Choose one photo at a time.', true);
+        return;
+      }
+      const file = files[0];
+      preparing = pick.disabled = hint.hidden = true;
+      label.textContent = 'Preparing photo…';
+      announce();
       try {
-        // Encode one at a time. Retain only compressed data and thumbnail previews.
-        row.captured = await captureDate(file).catch(() => null);
-        const data = await compressPhoto(file);
-        if (closed || !queue.has(row)) continue;
-        row.url = URL.createObjectURL(data.thumb);
-        preview.append(image(row.url));
-        const kb = Math.ceil((data.full.size + data.thumb.size) / 1000);
-        row.info = info;
-        info.textContent = row.size = data.width + ' × ' + data.height + ' · ' + kb + ' KB';
-        row.read = details(row.node, row.captured || {});
-        row.manual = row.node.querySelector('.pm-details');
-        row.data = data;
-      } catch (error) {
-        row.input.hidden = true;
-        info.classList.add('pm-error');
-        info.textContent = file.name + ' — ' + error.message;
-      }
-    }
-    preparing = false;
-    updateUpload();
-    if (screen === 'upload' && !closed) {
-      const count = [...queue].filter(row => row.data).length;
-      announce(count + ' of ' + queue.size + ' ready');
-    }
-  }
-
-  upload.onsubmit = async event => {
-    event.preventDefault();
-    if (writing || preparing || closed) return;
-    // Validate every photo before sending the first, including those below the fold.
-    const batch = [];
-    for (const row of queue) {
-      if (!row.data) continue;
-      const metadata = row.read();
-      if (!metadata) return;
-      const date = automatic.checked && row.captured ? row.captured : metadata;
-      batch.push({ row, date, categories: metadata.categories, note: row.input.value.trim() });
-    }
-    if (!batch.length) return;
-    busy(true);
-    progress.max = batch.length;
-    progress.value = 0;
-    progress.hidden = false;
-    try {
-      for (const [index, { row, date, categories, note }] of batch.entries()) {
+        const captured = await captureDate(file).catch(() => null);
         if (closed) return;
-        announce('Uploading ' + (index + 1) + ' / ' + batch.length);
-        const data = new FormData();
-        for (const key of ['full', 'thumb']) {
-          const blob = row.data[key];
-          data.append(key, blob, key + (blob.type === 'image/webp' ? '.webp' : '.jpg'));
-        }
-        data.append('width', row.data.width);
-        data.append('height', row.data.height);
-        data.append('caption', note);
-        data.append('year', date.year);
-        data.append('month', date.month);
-        data.append('category', categories[0]);
-        data.append('categories', JSON.stringify(categories));
-        await request('photos', 'POST', data);
-        changed = true;
-        progress.value = index + 1;
-        remove(row);
-        row.data = null;
+        const data = await compressPhoto(file);
+        if (closed) return;
+        showPreview(file.name, data, captured);
+      } catch (error) {
+        if (!closed) announce(error.message, true);
+      } finally {
+        preparing = pick.disabled = hint.hidden = false;
+        label.textContent = 'Choose a photo';
       }
-      if (!queue.size) finish();
-      else announce('Uploads saved. Some files could not be prepared.', true);
-    } catch (error) {
-      const count = progress.value;
-      announce((count ? count + ' saved. ' : '') + error.message, true);
-    } finally {
-      busy(false);
     }
-  };
+
+    function showPreview(name, data, captured) {
+      const card = element('div', 'pm-stack pm-upload-item');
+      const summary = element('div', 'pm-row');
+      const text = element('div', 'pm-row-text');
+      const input = caption();
+      input.setAttribute('aria-label', 'Note for ' + name);
+      const info = element('span', 'pm-note');
+      const kb = Math.ceil((data.full.size + data.thumb.size) / 1000);
+      const size = data.width + ' × ' + data.height + ' · ' + kb + ' KB';
+      text.append(input, info);
+      card.append(summary);
+      const read = details(card, captured || {});
+      const manual = card.querySelector('.pm-details');
+      const automatic = element('input');
+      automatic.type = 'checkbox';
+      automatic.checked = !!captured;
+      if (captured) {
+        const useCapture = element('label', 'pm-capture');
+        useCapture.append(automatic, element('span', '', 'Use the date saved by the camera'));
+        card.insertBefore(useCapture, manual);
+      }
+      automatic.onchange = () => {
+        manual.hidden = automatic.checked;
+        for (const field of manual.querySelectorAll('input,select')) field.disabled = automatic.checked;
+        info.textContent = automatic.checked ? dateText(captured) + ' · ' + size : size;
+      };
+      automatic.onchange();
+
+      const url = URL.createObjectURL(data.thumb);
+      pendingPhoto = { url, data, captured, automatic, read, input };
+      summary.append(image(url, 'Photo preview'), text);
+      pick.hidden = true;
+      upload.append(card);
+      send.hidden = false;
+      announce();
+    }
+
+    upload.onsubmit = event => {
+      event.preventDefault();
+      if (writing || preparing || closed || !pendingPhoto) return;
+      const { data, captured, automatic, read, input } = pendingPhoto;
+      const metadata = read();
+      if (!metadata) return;
+      const date = automatic.checked ? captured : metadata;
+      const form = new FormData();
+      for (const key of ['full', 'thumb']) {
+        const blob = data[key];
+        form.append(key, blob, key + (blob.type === 'image/webp' ? '.webp' : '.jpg'));
+      }
+      form.append('width', data.width);
+      form.append('height', data.height);
+      form.append('caption', input.value.trim());
+      form.append('year', date.year);
+      form.append('month', date.month);
+      form.append('category', metadata.category);
+      form.append('categories', JSON.stringify(metadata.categories));
+      return save('photos', 'POST', form);
+    };
+    show('upload', upload, send);
+    return pick;
+  }
 
   function edit(item, goBack) {
     const form = element('form', 'pm-stack pm-edit');
@@ -641,12 +582,11 @@ export function showManager({ albums, mode='edit', onChange }) {
     show('edit', panel);
   }
 
-  updateUpload();
-  if(mode==='upload') show('upload', upload, send);
-  else browse();
+  const pick = mode === 'upload' ? showUpload() : null;
+  if (!pick) browse();
   dlg.showModal();
   viewport?.addEventListener('resize', scheduleFit);
   viewport?.addEventListener('scroll', scheduleFit);
   fitSheet();
-  if (mode==='upload') pick.focus({preventScroll:true});
+  pick?.focus({preventScroll:true});
 }

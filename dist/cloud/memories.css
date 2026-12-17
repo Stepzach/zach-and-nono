@@ -144,6 +144,12 @@ header,.toolbar{display:flex;align-items:center}
    position:sticky;top:0;z-index:22;height:var(--bar-height);background:transparent;pointer-events:none;
    padding-inline:max(var(--edge),env(safe-area-inset-left),env(safe-area-inset-right))
  }
+ header::before{
+   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+   -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);
+   --fade:linear-gradient(to bottom,#000 0%,#000c 20%,transparent 82%);
+   -webkit-mask-image:var(--fade);mask-image:var(--fade)
+ }
  /* Equal side columns centre the theme switch. Match the padding and gaps of the filters. */
  .toolbar{
    display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr) minmax(0,3fr);
@@ -325,7 +331,6 @@ header,.toolbar{display:flex;align-items:center}
 #photo-manager .pm-primary:enabled:hover{background:var(--ink);opacity:.84}
 #photo-manager .pm-primary.pm-danger{background:#bc2037;color:#fff}
 #photo-manager .pm-error{color:var(--red)}
-#photo-manager .pm-row-text strong{font-weight:500}
 #photo-manager :focus-visible{outline-color:var(--muted)}
 #photo-manager .pm-capture input[type=checkbox]{accent-color:var(--accent)}
 #photo-manager.pm-short{--pm-gap:max(8px,env(safe-area-inset-top));border-radius:17px 17px 0 0}

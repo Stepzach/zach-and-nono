@@ -2,7 +2,7 @@ import { categoryNames, albumCovers } from './categories.js?v=14';
 import { originalPosition } from './months.js?v=6';
 import { enter } from './gate.js?v=11';
 import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=14';
-import { showManager } from './manage.js?v=19';
+import { showManager } from './manage.js?v=20';
 
 // Only keyboard navigation needs a focus ring. A tap can also move focus in a dialog.
 document.addEventListener('pointerdown',event=>{
@@ -781,7 +781,7 @@ function mount(archive, query = '') {
     el('search-area').hidden=view!=='list';
     el('no-results').hidden=true;
     page.classList.toggle('list-view',view==='list');
-    el('page-title').classList.toggle('sr-only',view==='list');
+    el('page-title').classList.toggle('sr-only',view!=='grid');
     document.body.classList.toggle('reading',!!view);
     page.hidden=!view;
     el('cloud').inert=!!view;
