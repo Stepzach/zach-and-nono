@@ -29,8 +29,7 @@ gallery-collection{display:block;flex:none}
 #collection-toggle:active{transform:scale(.92)}
 @media(prefers-reduced-motion:reduce){#collection-toggle,#collection-toggle::before,#collection-toggle svg{transition:none}}
 @media(forced-colors:active){#collection-toggle{border:1px solid ButtonText}#collection-toggle::before{outline:1px solid Highlight}}
-#archive-gate{bottom:auto;height:100vh;height:100dvh;background:var(--bg);color:var(--ink);color-scheme:inherit;font-family:var(--label);padding:max(64px,calc(env(safe-area-inset-top) + 44px)) max(14px,env(safe-area-inset-right)) 24px max(14px,env(safe-area-inset-left))}
-#archive-gate gallery-collection{position:absolute;top:var(--top);right:var(--edge)}
+#archive-gate{bottom:auto;height:100vh;height:100dvh;background:var(--bg);color:var(--ink);color-scheme:inherit;font-family:var(--label);padding:max(24px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
 #archive-gate form{width:min(100%,510px);padding:clamp(18px,6vh,60px) clamp(14px,6vw,72px) clamp(32px,5vh,65px)}
 #archive-gate h1{font:500 clamp(35px,6vw,50px)/1.1 var(--title-font);letter-spacing:-.045em;color:inherit;text-shadow:none}
 #archive-gate h1 em{font-weight:400}
@@ -47,8 +46,8 @@ gallery-collection{display:block;flex:none}
 #archive-gate #gate-message{color:var(--red);min-height:2.8em}
 #archive-gate [data-state=pending] #gate-message{color:var(--ink)}
 /* The keyboard often changes only the visible height, leaving media queries unchanged. */
-#archive-gate:is([data-fit=compact],[data-fit=short]){padding-block:max(48px,calc(env(safe-area-inset-top) + 36px)) 12px}
-#archive-gate:is([data-fit=compact],[data-fit=short]) gallery-collection{top:max(10px,env(safe-area-inset-top));right:max(var(--edge),env(safe-area-inset-right))}
+#archive-gate[data-fit=compact]{padding-block:max(12px,env(safe-area-inset-top)) 12px}
+#archive-gate[data-fit=short]{padding-block:max(8px,env(safe-area-inset-top)) 8px}
 #archive-gate:is([data-fit=compact],[data-fit=short]) form{padding-block:0}
 #archive-gate:is([data-fit=compact],[data-fit=short]) .gate-mark{display:none}
 #archive-gate:is([data-fit=compact],[data-fit=short]) label{margin:14px 0 10px}
@@ -58,7 +57,6 @@ gallery-collection{display:block;flex:none}
 #archive-gate[data-fit=short] label{margin:0 0 7px}
 #archive-gate[data-fit=short] .gate-slots span{height:44px}
 #archive-gate[data-fit=short] #gate-message{min-height:0;margin-top:6px}
-@media(min-width:480px){#archive-gate[data-fit=short]{padding-block:max(8px,env(safe-area-inset-top)) 8px}}
 /* Gallery chrome */
 header,.toolbar{display:flex;align-items:center}
 #gallery-title{color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 var(--title-font);letter-spacing:-.04em;text-shadow:none;white-space:nowrap;padding-top:.12em}
@@ -221,12 +219,6 @@ body.reading #gallery-shell{overflow-x:hidden}
 @media(max-height:559px){
  #gallery-shell{--control-height:32px;--bar-height:calc(40px + 2 * var(--bar-pad))}
  #gallery-title{padding-top:9px;font-size:24px}
-}
-@media(max-width:919px),(max-height:559px){
- #archive-gate gallery-collection{left:50%;width:65px;transform:translateX(-50%)}
-}
-@media(min-width:480px){
- #archive-gate[data-fit=short] gallery-collection{left:auto;transform:none}
 }
 @media(forced-colors:active){
  #views button[aria-current=true]{outline:2px solid Highlight}

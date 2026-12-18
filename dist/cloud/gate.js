@@ -50,7 +50,6 @@ export async function enter(login) {
   gate.id = 'archive-gate';
   gate.setAttribute('aria-labelledby', 'gate-title');
   gate.innerHTML = `
-    <gallery-collection></gallery-collection>
     <form novalidate autocomplete="off">
       <div class="gate-mark" aria-hidden="true">
         <svg viewBox="0 0 30 34" width="27" height="31" fill="none" stroke="currentColor" stroke-width="1.65">

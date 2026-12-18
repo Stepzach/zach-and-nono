@@ -1,6 +1,6 @@
 import { categoryNames, albumCovers } from './categories.js?v=23';
 import { originalPosition } from './months.js?v=6';
-import { enter } from './gate.js?v=21';
+import { enter } from './gate.js?v=24';
 import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=23';
 import { showManager } from './manage.js?v=23';
 
@@ -186,8 +186,7 @@ function mount(data, query = '', outgoing = null) {
   const shell=el('gallery-shell');
   const reader=el('letter-reader');
   const letterLayer=el('letter-layer'), navigation=el('linked-navigation');
-  const letterLayout=el('letter-layout');
-  const sides=[el('letter-left'),el('letter-right')];
+  const letterBody=el('letter-body');
   let linkedIndex=-1, noteLink=null;
   const swap=el('swap-collection');
   swap.textContent=notes?'Switch to photos':'Switch to notes';
@@ -548,28 +547,58 @@ function mount(data, query = '', outgoing = null) {
     }
     info.scrollTop=0;
   }
-  function placeLetterPhotos(p){
-    // Resolve against the visible gallery first so a deleted photo never leaves a gap.
-    const linked=(p.photoIds || []).map(id=>photoById.get(id)).filter(Boolean).slice(0,4);
-    letterLayout.dataset.count=String(linked.length);
-    for(const side of sides)side.replaceChildren();
-    linked.forEach((photo,i)=>{
-      const image=make('img');
+  function fillLetter(p){
+    // Drop missing attachments before choosing sides and positions.
+    const photos=(p.photoIds || []).map(id=>photoById.get(id)).filter(Boolean).slice(0,4);
+    const text=p.text;
+    const images=photos.map((photo,i)=>{
+      const image=make('img',null,i%2?'print-right':'print-left');
       image.alt=photo.alt;
       image.draggable=false;
       image.width=photo.width;
       image.height=photo.height;
-      setImage(image,photo.src);
-      sides[i%2].append(image);
+      image.style.setProperty('--ratio',photo.width/photo.height);
+      setImage(image,photo.full || photo.src);
+      return image;
     });
+
+    // Allow for short lines in poems. When there isn't enough writing for
+    // another pair of floats, keep the last prints together below the text.
+    const length=text.split('\n').reduce((sum,line)=>sum+Math.max(24,line.length),0);
+    const brief=images.length===4 && length<135;
+    const paired=images.length>=3 && length<135*(images.length-1);
+    const inline=paired?images.slice(0,brief?1:-2):images;
+    const pieces=[];
+    let from=0;
+    inline.forEach((image,i)=>{
+      if(i){
+        // Break only before a whole word. Keep spaces and blank lines intact.
+        const target=Math.floor(text.length*i/inline.length);
+        const to=target+text.slice(target).match(/^\S*\s*/)[0].length;
+        if(to>from)pieces.push(make('span',text.slice(from,to)));
+        from=to;
+      }
+      pieces.push(image);
+    });
+    if(from<text.length)pieces.push(make('span',text.slice(from)));
+    if(paired){
+      const row=make('span',null,'print-pair');
+      row.append(...images.slice(-2));
+      if(brief){
+        // The second print joins the last two on narrow screens only.
+        const tail=make('span',null,'print-tail');
+        tail.append(images[1],row);
+        pieces.push(tail);
+      }else pieces.push(row);
+    }
+    letterBody.replaceChildren(...pieces);
   }
   function showLetter(p){
     const heading=el('letter-title');
     heading.textContent=p.title || 'Note';
     heading.classList.toggle('sr-only',!p.title);
-    el('letter-body').textContent=p.text;
+    fillLetter(p);
     el('letter-details').replaceChildren(make('time',dateText(p)));
-    placeLetterPhotos(p);
     viewer.setAttribute('aria-labelledby','letter-title');
     viewer.setAttribute('aria-describedby','letter-body');
     letterLayer.hidden=reader.hidden=viewer.hidden=false;
@@ -630,7 +659,7 @@ function mount(data, query = '', outgoing = null) {
     if(!active)return;
     if(notes||linkedIndex!==-1){
       reader.hidden=letterLayer.hidden=navigation.hidden=true;
-      for(const side of sides)side.replaceChildren();
+      letterBody.replaceChildren();
     }
     if(linkedIndex!==-1){
       linkedIndex=-1;
@@ -668,7 +697,7 @@ function mount(data, query = '', outgoing = null) {
     if(e.target.closest('#zoom')){
       if(enlarged)closePhoto();
       else{enlarged=true;positionPhoto()}
-    }else if(!e.target.closest('figcaption,#photo-note,#letter-reader,.letter-photos img,#linked-navigation'))closePhoto();
+    }else if(!e.target.closest('figcaption,#photo-note,#letter-reader,#linked-navigation'))closePhoto();
   });
   function closeMenu(){
     closeViews();

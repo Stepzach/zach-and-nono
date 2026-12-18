@@ -1,5 +1,4 @@
-// One switch for the entrance and the gallery. The URL also records the choice
-// for shared links and the browser's Back and Forward buttons.
+// The gallery switch picks up the URL after unlock and on Back or Forward.
 (() => {
   const inNotes = () => /^#notes(?:\/|$)/.test(location.hash);
   let pending;
@@ -47,7 +46,7 @@
       if (notes === inNotes()) return;
       const route = location.hash.slice(1).replace(/^notes(?:\/|$)/, '').split('/')[0];
       const view = route === 'albums' ? 'albums' : route === 'list' || route === 'grid' ? 'list' : '';
-      if (this.closest('header')) pending = {notes, focus: document.activeElement === this.button};
+      pending = {notes, focus: document.activeElement === this.button};
       location.hash = [notes ? 'notes' : '', view].filter(Boolean).join('/');
       this.sync();
     }
