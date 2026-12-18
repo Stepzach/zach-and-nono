@@ -53,8 +53,8 @@
 .notes-view #viewer,#viewer.over-photo{touch-action:pan-y}
 #letter-layer{
   position:absolute;inset:0;z-index:2;background:#fff;display:grid;place-items:center;touch-action:pan-y;overscroll-behavior:contain;
-  padding:max(68px,calc(env(safe-area-inset-top) + 54px)) max(16px,env(safe-area-inset-right),env(safe-area-inset-left)) max(30px,env(safe-area-inset-bottom));
-  grid-template: minmax(0,1fr) / minmax(0,1fr)
+  padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right),env(safe-area-inset-left)) max(30px,env(safe-area-inset-bottom));
+  grid-template:auto minmax(0,1fr) / minmax(0,1fr);row-gap:6px;color:#28231f
 }
 #viewer.over-photo #letter-layer{
   animation:appear .22s both
@@ -70,8 +70,20 @@
   padding:7px 10px 5px;background:var(--surface);border-radius:10px;font:500 15px/1.15 var(--title-font);
   white-space:nowrap;box-shadow:0 1px 3px #40281a12
 }
+/* Keep the first line level with the close control. Reserve the same space
+   on both sides so the title stays centred, including in landscape. */
+#letter-header{
+  display:grid;justify-items:center;align-items:center;width:100%;min-width:0;
+  min-height:44px;padding-inline:54px;cursor:default
+}
+#letter-title:not(.sr-only){
+  margin:0;min-height:44px;max-height:max(52px,26svh);max-width:100%;min-width:0;
+  overflow:auto;padding-top:calc(24px - .55em);text-align:center;text-wrap:balance;
+  overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;
+  font:500 clamp(20px,5.65vw,30px)/1.1 var(--title-font);letter-spacing:-.035em
+}
 #linked-navigation{
-  display:flex;align-items:center;position:absolute;top:max(12px,env(safe-area-inset-top));gap:5px;
+  display:flex;align-items:center;gap:5px;
   cursor:default;font:400 14px/1 var(--label)
 }
 #linked-navigation button{width:44px;height:44px;text-align:center;font:400 28px/1 var(--title-font);border-radius:50%}
@@ -92,48 +104,81 @@
   animation:letter-open .26s var(--ease) both
 }
 #letter-reader:focus{outline:none}
-#letter-title:not(.sr-only),#letter-body,#letter-details{max-width:540px;margin-inline:auto}
-#letter-title{font:500 clamp(25px,4.5vw,32px)/1.1 var(--title-font);letter-spacing:-.04em;margin-block:0 18px;text-wrap:balance}
+#letter-copy{width:100%;min-width:0;max-width:540px;margin-inline:auto}
 #letter-body{
   display:flow-root;font:400 clamp(17px,4.65vw,20px)/1.38 var(--title-font);
   letter-spacing:-.008em;white-space:pre-wrap;
-  --print:min(39%,clamp(144px,27vw,210px));--gutter:clamp(13px,2.8vw,24px);
-  --pull:0px
+  --print:min(38%,156px);--gutter:clamp(17px,2.8vw,24px);--pull:0px
 }
 #letter-details{text-align:right;margin-top:18px}
 #letter-details time{color:var(--muted);font:400 13px/1.3 var(--label)}
-/* Let each print cross the text margin without crossing the edge of the reader. */
-@container (min-width:540px){
-  #letter-body{--pull:min(126px,calc((100cqw - 540px) / 2));--print:clamp(168px,27cqw,232px)}
+#letter-page img{
+  display:block;min-width:0;height:auto;aspect-ratio:var(--ratio);object-fit:contain;
+  background:white;border-radius:clamp(8px,1vw,13px);box-shadow:0 4px 12px #3422151a,0 1px 2px #34221512;
+  transform:rotate(var(--tilt));user-select:none
 }
+.print-left{--tilt:-3deg}
+.print-right{--tilt:3deg}
+
+/* Long notes keep the alternating prints. Reserve the entire rectangular
+   footprint of each one, including clearance for its rotated corners. */
 #letter-body img{
-  display:block;width:min(var(--print),calc(var(--ratio) * var(--print) * 1.32));height:auto;
-  border-radius:clamp(8px,1vw,13px);box-shadow:0 4px 12px #3422151a,0 1px 2px #34221512;
-  transform:rotate(var(--tilt));user-select:none;animation:letter-float 7s ease-in-out var(--delay,0s) infinite alternate
+  width:min(var(--print),calc(var(--ratio) * var(--print) * 1.32));
+  clear:both;margin-block:13px 15px;white-space:normal
 }
-.print-left,.print-right{clear:both;margin-block:7px 18px}
-.print-left{float:left;--tilt:-3.5deg;margin-inline:calc(-1 * var(--pull)) var(--gutter)}
-.print-right{float:right;--tilt:3deg;margin-inline:var(--gutter) calc(-1 * var(--pull));--delay:-3s}
+#letter-body .print-left{float:left;margin-inline:calc(-1 * var(--pull)) var(--gutter)}
+#letter-body .print-right{float:right;margin-inline:var(--gutter) calc(-1 * var(--pull))}
+@container (min-width:540px){
+  #letter-body{--pull:min(65px,calc((100cqw - 540px) / 2))}
+}
 @container (min-width:724px){
-  .print-left{clear:left}
-  .print-right{clear:right}
+  #letter-body{--pull:min(126px,calc((100cqw - 540px) / 2));--print:clamp(168px,27cqw,226px)}
+  #letter-body .print-left{clear:left}
+  #letter-body .print-right{clear:right}
 }
-/* A brief message may have more photos than lines to wrap around them. */
-.print-pair{
-  display:flex;clear:both;align-items:center;justify-content:center;gap:var(--gutter);padding-block:10px
+
+/* Compact notes get a single fan of prints in normal flow, then uninterrupted
+   writing. Only the edges of neighbouring prints overlap. */
+#letter-prints:empty{display:none}
+#letter-prints{
+  --size:78%;--cap:min(32svh,260px);
+  max-width:510px;margin:0 auto 26px;display:flex;align-items:center;justify-content:center
 }
-.print-pair img{margin:0}
-.print-pair img:first-child{--tilt:3deg}
-.print-pair img:last-child{--tilt:-3deg}
-.print-tail{display:contents}
-@container (width < 724px){
-  /* Leave one full line between opposing wrap boundaries on narrow screens. */
-  .print-left,.print-right{margin-block:11px calc(1em + 11px);shape-outside:inset(.45em 0 1em)}
-  .print-tail{display:flex;clear:both;align-items:center;justify-content:center;gap:2%;padding-block:10px;--print:32%}
-  .print-tail .print-pair{display:contents}
-  .print-tail img{margin:0}
-  .print-tail .print-pair img:first-child{--tilt:-4deg}
-  .print-tail .print-pair img:last-child{--tilt:4deg}
+[data-photos="2"] #letter-prints{--size:50%;--cap:min(28svh,234px)}
+[data-photos="3"] #letter-prints{--size:34%;--cap:min(24svh,212px)}
+[data-photos="4"] #letter-prints{--size:26%;--cap:min(21svh,178px)}
+#letter-prints img{
+  --width:min(var(--size),calc(var(--cap) * var(--ratio)));
+  flex:none;width:var(--width);
+  outline:2px solid #fff;box-shadow:0 3px 12px #39230d24,0 1px 3px #39230d14
 }
-@keyframes letter-float{from{translate:0 -2px}to{translate:0 2px}}
+#letter-prints img:not(:first-child){margin-left:calc(var(--width) * -.06)}
+#letter-prints img:not(:last-child){margin-right:calc(var(--width) * -.06)}
+#letter-prints img:first-child:not(:only-child){--tilt:-6deg}
+#letter-prints img:last-child:not(:only-child){--tilt:6deg}
+[data-photos="3"] #letter-prints img:nth-child(2){--tilt:-1deg;z-index:1;translate:0 -5px}
+[data-photos="4"] #letter-prints img:nth-child(2){--tilt:2deg;translate:0 -6px}
+[data-photos="4"] #letter-prints img:nth-child(3){--tilt:-3deg;translate:0 4px;z-index:1}
+
+/* On wide screens the same photos frame the whole message, including its date. */
+@container (min-width:724px){
+  #letter-page[data-photos]{
+    display:grid;grid-template-columns:minmax(0,1fr) 48% minmax(0,1fr);
+    gap:18px 3%;justify-content:center;align-items:center;justify-items:center
+  }
+  #letter-page[data-photos="1"]{grid-template-columns:min(32%,248px) min(60%,490px)}
+  #letter-page[data-photos] #letter-copy{grid-area:1/2/3/3}
+  #letter-page[data-photos] #letter-prints{display:contents}
+  #letter-page[data-photos] #letter-prints img{
+    --cap:min(34svh,284px);--size:96%;margin:0;translate:none;grid-row:1/3
+  }
+  #letter-page #letter-prints .print-left{grid-column:1;--tilt:-4deg}
+  #letter-page #letter-prints .print-right{grid-column:3;--tilt:4deg}
+  #letter-page[data-photos] #letter-prints img:nth-last-child(n+3),
+  #letter-page[data-photos] #letter-prints img:nth-child(n+3){--cap:min(23svh,208px);--size:90%}
+  #letter-page[data-photos] #letter-prints img:nth-last-child(n+3){grid-row:1;align-self:end}
+  #letter-page[data-photos] #letter-prints img:nth-child(n+3){grid-row:2;align-self:start}
+  #letter-page #letter-prints img:nth-child(3){--tilt:3deg}
+  #letter-page #letter-prints img:nth-child(4){--tilt:-3deg}
+}
 @keyframes letter-open{from{opacity:.35;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}

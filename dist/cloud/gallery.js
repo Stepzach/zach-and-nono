@@ -186,7 +186,8 @@ function mount(data, query = '', outgoing = null) {
   const shell=el('gallery-shell');
   const reader=el('letter-reader');
   const letterLayer=el('letter-layer'), navigation=el('linked-navigation');
-  const letterBody=el('letter-body');
+  const letterBody=el('letter-body'), letterPage=el('letter-page'), prints=el('letter-prints');
+  let reflowLetter=null;
   let linkedIndex=-1, noteLink=null;
   const swap=el('swap-collection');
   swap.textContent=notes?'Switch to photos':'Switch to notes';
@@ -547,10 +548,21 @@ function mount(data, query = '', outgoing = null) {
     }
     info.scrollTop=0;
   }
+  // Check the browser's actual line boxes, including short lines in poems.
+  // A print must sit beside the writing, with clear space between it and the ink.
+  function printsFit(images,runs){
+    const lines=runs.flatMap(run=>Array.from(run.getClientRects())).filter(r=>r.width>0);
+    if(!lines.length)return false;
+    const bottom=lines[lines.length-1].bottom;
+    return images.every(image=>{
+      const box=image.getBoundingClientRect();
+      if(!box.width || box.bottom>bottom+Math.min(40,box.height*.24))return false;
+      return !lines.some(line=>line.bottom>box.top-3 && line.top<box.bottom+3 &&
+        line.right>box.left-5 && line.left<box.right+5);
+    });
+  }
   function fillLetter(p){
-    // Drop missing attachments before choosing sides and positions.
     const photos=(p.photoIds || []).map(id=>photoById.get(id)).filter(Boolean).slice(0,4);
-    const text=p.text;
     const images=photos.map((photo,i)=>{
       const image=make('img',null,i%2?'print-right':'print-left');
       image.alt=photo.alt;
@@ -562,46 +574,54 @@ function mount(data, query = '', outgoing = null) {
       return image;
     });
 
-    // Allow for short lines in poems. When there isn't enough writing for
-    // another pair of floats, keep the last prints together below the text.
-    const length=text.split('\n').reduce((sum,line)=>sum+Math.max(24,line.length),0);
-    const brief=images.length===4 && length<135;
-    const paired=images.length>=3 && length<135*(images.length-1);
-    const inline=paired?images.slice(0,brief?1:-2):images;
-    const pieces=[];
+    // Preserve the original writing exactly, including whitespace, in both layouts.
+    const text=p.text, pieces=[], runs=[];
     let from=0;
-    inline.forEach((image,i)=>{
+    images.forEach((image,i)=>{
       if(i){
-        // Break only before a whole word. Keep spaces and blank lines intact.
-        const target=Math.floor(text.length*i/inline.length);
+        // Leave an extra half-section of writing beside the final photo.
+        const target=Math.floor(text.length*i/(images.length+.5));
         const to=target+text.slice(target).match(/^\S*\s*/)[0].length;
-        if(to>from)pieces.push(make('span',text.slice(from,to)));
+        if(to>from){
+          const run=make('span',text.slice(from,to));
+          runs.push(run);
+          pieces.push(run);
+        }
         from=to;
       }
       pieces.push(image);
     });
-    if(from<text.length)pieces.push(make('span',text.slice(from)));
-    if(paired){
-      const row=make('span',null,'print-pair');
-      row.append(...images.slice(-2));
-      if(brief){
-        // The second print joins the last two on narrow screens only.
-        const tail=make('span',null,'print-tail');
-        tail.append(images[1],row);
-        pieces.push(tail);
-      }else pieces.push(row);
-    }
-    letterBody.replaceChildren(...pieces);
+    const last=make('span',text.slice(from));
+    runs.push(last);
+    pieces.push(last);
+
+    let width;
+    reflowLetter=(force=false)=>{
+      if(!force && width===reader.offsetWidth)return;
+      width=reader.offsetWidth;
+      delete letterPage.dataset.photos;
+      prints.replaceChildren();
+      letterBody.replaceChildren(...pieces);
+      if(!images.length || printsFit(images,runs))return;
+
+      // For shorter notes keep the photos together, away from the text.
+      // CSS places them above the note on phones and beside it on wider screens.
+      letterPage.dataset.photos=String(images.length);
+      prints.replaceChildren(...images);
+      letterBody.replaceChildren(make('span',text));
+    };
+    reflowLetter();
   }
   function showLetter(p){
     const heading=el('letter-title');
     heading.textContent=p.title || 'Note';
     heading.classList.toggle('sr-only',!p.title);
-    fillLetter(p);
     el('letter-details').replaceChildren(make('time',dateText(p)));
     viewer.setAttribute('aria-labelledby','letter-title');
     viewer.setAttribute('aria-describedby','letter-body');
     letterLayer.hidden=reader.hidden=viewer.hidden=false;
+    heading.scrollTop=0;
+    fillLetter(p);
     document.body.classList.add('viewing');
     reader.scrollTop=0;
     reader.focus({preventScroll:true});
@@ -659,6 +679,8 @@ function mount(data, query = '', outgoing = null) {
     if(!active)return;
     if(notes||linkedIndex!==-1){
       reader.hidden=letterLayer.hidden=navigation.hidden=true;
+      reflowLetter=null;
+      prints.replaceChildren();
       letterBody.replaceChildren();
     }
     if(linkedIndex!==-1){
@@ -683,7 +705,7 @@ function mount(data, query = '', outgoing = null) {
   let swipe=null,justSwiped=false;
   viewer.addEventListener('pointerdown',e=>{
     justSwiped=false;
-    swipe=e.target.closest('#photo-note,figcaption,#linked-navigation')?null:[e.clientX,e.clientY];
+    swipe=e.target.closest('#photo-note,figcaption,#letter-header')?null:[e.clientX,e.clientY];
   });
   viewer.addEventListener('pointercancel',()=>{swipe=null;justSwiped=false});
   viewer.addEventListener('pointerup',e=>{
@@ -697,7 +719,7 @@ function mount(data, query = '', outgoing = null) {
     if(e.target.closest('#zoom')){
       if(enlarged)closePhoto();
       else{enlarged=true;positionPhoto()}
-    }else if(!e.target.closest('figcaption,#photo-note,#letter-reader,#linked-navigation'))closePhoto();
+    }else if(!e.target.closest('figcaption,#photo-note,#letter-reader,#letter-header'))closePhoto();
   });
   function closeMenu(){
     closeViews();
@@ -1065,11 +1087,15 @@ function mount(data, query = '', outgoing = null) {
       }
       layout();
       positionPhoto();
+      reflowLetter?.();
     });
   }
   window.addEventListener('resize',scheduleLayout,{signal});
   window.visualViewport?.addEventListener('resize',scheduleLayout,{signal});
-  document.fonts?.addEventListener('loadingdone',scheduleLayout,{signal});
+  document.fonts?.addEventListener('loadingdone',()=>{
+    reflowLetter?.(true);
+    scheduleLayout();
+  },{signal});
   const observer=window.ResizeObserver && new ResizeObserver(scheduleLayout);
   if(observer)for(const element of [stage,header,toolbar])observer.observe(element);
   signal.addEventListener('abort',()=>{
