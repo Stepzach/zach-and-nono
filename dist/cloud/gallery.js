@@ -513,7 +513,7 @@ function mount(data, query = '', outgoing = null) {
     // Keep the bubble clear of the close button, including on a short landscape screen.
     const besideClose=!note.hidden && small && (W+note.offsetWidth)/2+12<dismiss.left;
     const top=(besideClose?dismiss.top+4:(dismiss.bottom||56))+(note.hidden?0:note.offsetHeight);
-    const bottom=note.hidden&&!noteLink?121:(el('caption').offsetHeight||52)+36;
+    const bottom=(el('caption').offsetHeight||52)+36;
     const heightCap=Math.min(H-top-bottom,H*(enlarged?.72:small?.63:.47));
     const widthCap=Math.min(W-2*pad,W*(enlarged?.93:small?.78:.44));
     const w=Math.max(1,Math.min(widthCap,heightCap*ratio));
@@ -532,9 +532,7 @@ function mount(data, query = '', outgoing = null) {
     el('zoom').setAttribute('aria-label',enlarged?'Close':'Enlarge');
   }
   function detailsFor(p,info){
-    const tags=make('ul',null,'photo-tags');
-    for(const name of p.categories)tags.append(make('li',name.replace("'",'’'),'category'));
-    info.replaceChildren(tags,make('time',dateText(p)));
+    info.replaceChildren(make('time',dateText(p)));
     const count=notesByPhoto.get(p.id)?.length || 0;
     info.classList.toggle('with-link',count>0);
     noteLink=null;
@@ -542,7 +540,7 @@ function mount(data, query = '', outgoing = null) {
       noteLink=make('button',null,'linked-note');
       noteLink.type='button';
       noteLink.append(make('span',count===1?'This photo appears in a note':'This photo appears in '+count+' notes'),
-        make('strong',count===1?'See note →':'See notes →'));
+        make('strong',count===1?'See note':'See notes'));
       noteLink.onclick=()=>showLinkedNote(0);
       info.append(noteLink);
     }

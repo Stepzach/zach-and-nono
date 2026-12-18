@@ -61,11 +61,11 @@ gallery-collection{display:block;flex:none}
 header,.toolbar{display:flex;align-items:center}
 #gallery-title{color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 var(--title-font);letter-spacing:-.04em;text-shadow:none;white-space:nowrap;padding-top:.12em}
 .actions{display:flex;align-items:center;gap:var(--bar-gap)}
-.actions button.pill,#manage,#view-switch{
+.actions button.pill,#manage,#view-switch,.linked-note strong{
  font:400 15px/1 var(--title-font);background:var(--quiet);color:var(--ink);border:0;letter-spacing:0;border-radius:12px;box-shadow:none;height:35px;margin:0;padding:3px 14px 0;transition:background .2s
 }
 #view-switch{height:40px;min-width:0;display:flex;gap:16px;align-items:center;font-size:17px;padding-inline:15px}
-@media(hover:hover){#view-switch:hover,.actions button.pill:hover,#manage:hover{background:var(--hover)}}
+@media(hover:hover){#view-switch:hover,.actions button.pill:hover,#manage:hover,.linked-note:hover strong{background:var(--hover)}}
 .chevron{content:"";display:inline-block;width:7px;height:7px;border:solid currentColor;border-width:0 1.4px 1.4px 0;transform:translateY(-4px) rotate(45deg);transition:transform .18s}
 [aria-expanded=true] .chevron{transform:translateY(-1px) rotate(225deg)}
 .flyout{color:var(--ink);background:var(--surface);border-radius:17px;box-shadow:var(--shade);padding:6px;animation:appear .16s both}
@@ -290,16 +290,6 @@ body.reading #gallery-shell{overflow-x:hidden}
 @media(max-height:480px) and (min-width:500px){
  /* Fit the bubble beside the close button to leave more height for the photo. */
  #photo-note{max-width:min(460px,calc(100vw - 156px))}
-}
-#caption .photo-tags{display:flex;justify-content:center;flex-wrap:wrap;gap:5px;list-style:none;margin:0;padding:0;min-width:0}
-#caption .category{
- max-width:100%;overflow-wrap:anywhere;border:1px solid var(--line);
- border-color:color-mix(in srgb,var(--ink) 19%,transparent);
- border-radius:11px;background:transparent;padding:7px 10px 5px;
- font:400 14px/1 var(--title-font);letter-spacing:0
-}
-@media(max-width:600px),(max-height:559px){
- #caption .category{font-size:13px;padding:6px 9px 4px}
 }
 #caption,#dismiss{color:var(--ink);text-shadow:none}
 #caption time{color:var(--muted);font-size:13px}
