@@ -77,6 +77,29 @@ header,.toolbar{display:flex;align-items:center}
 #views [aria-current=true]:after{content:"";width:10px;height:5px;border-left:1.6px solid;border-bottom:1.6px solid;transform:translateY(-3px) rotate(-45deg);margin-left:auto}
 #views button:is(:hover,:focus-visible),#views [aria-current=true],#months button:enabled:hover{background:var(--quiet)}
 #photos:after{background:color-mix(in srgb,var(--bg) 79%,transparent)}
+/* Slide the two collections as complete layers. Their individual cards keep drifting. */
+#photos.switched{animation-duration:0s,17s;animation-delay:0s,0s}
+.leaving-heart{position:absolute;inset:0;isolation:isolate;overflow:hidden;pointer-events:none}
+.leaving-heart:not(.show-notes) .note-badge{display:none}
+.leaving-heart.filtered::after{content:"";position:absolute;inset:0;z-index:500;background:color-mix(in srgb,var(--bg) 79%,transparent)}
+.leaving-grid{position:fixed;pointer-events:none}
+body.reading #gallery-shell{overflow-x:hidden}
+#swap-collection{display:none}
+@media(min-width:920px) and (min-height:560px){
+ #upload{min-width:78px}
+ #cloud.sliding{
+   --fade-edge:linear-gradient(to right,transparent var(--rail-inset),#000 calc(var(--rail-inset) + 36px),#000 calc(100% - var(--rail-inset) - 36px),transparent calc(100% - var(--rail-inset)));
+   -webkit-mask-image:var(--fade-edge);mask-image:var(--fade-edge)
+ }
+ body:not(.reading):not(.viewing) #swap-collection{
+   display:inline-flex;align-items:center;gap:7px;position:fixed;z-index:5;
+   right:var(--edge);bottom:calc(var(--bottom) - 9px);padding:9px 0;
+   color:var(--muted);font:400 14px/1.4 var(--label);transition:color .18s
+ }
+ body:not(.notes-view) #swap-collection::after{content:"→"}
+ .notes-view #swap-collection::before{content:"←"}
+ body:not(.reading) #swap-collection:is(:hover,:focus-visible){color:var(--ink)}
+}
 .credit,#status,#empty,.retry{font:300 14px/1.4 var(--label);letter-spacing:0}
 .credit,#empty,.retry{color:var(--muted)}
 #empty{z-index:3;padding:20px;background:var(--surface);border-radius:15px}

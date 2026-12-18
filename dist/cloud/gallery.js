@@ -14,7 +14,7 @@ document.addEventListener('keydown',event=>{
 const template = document.getElementById('gallery');
 let controller;
 const notesRoute = () => /^#notes(?:\/|$)/.test(location.hash);
-function mount(data, query = '') {
+function mount(data, query = '', outgoing = null) {
   const notes = notesRoute();
   const archive = notes ? data.notes : data.photos;
   const route = key => notes ? (key ? 'notes/'+key : 'notes') : key;
@@ -155,7 +155,6 @@ function mount(data, query = '') {
   function letterCard(p) {
     const card=make('span',null,'letter-card');
     card.setAttribute('aria-hidden','true');
-    card.dataset.paper=String(parseInt(p.id.slice(-4),16)%5);
     const sheet=make('span',null,'letter-paper');
     if(p.title)sheet.append(make('strong',p.title));
     sheet.append(make('span',p.text.slice(0,350),'letter-excerpt'));
@@ -174,7 +173,15 @@ function mount(data, query = '') {
   const categoryNav=el('categories'), monthNav=el('month-rail');
   const shell=el('gallery-shell');
   const reader=el('letter-reader');
+  const swap=el('swap-collection');
+  swap.textContent=notes?'Switch to photos':'Switch to notes';
+  swap.onclick=()=>{
+    const restoreFocus=document.activeElement===swap;
+    el('collection-toggle').click();
+    if(restoreFocus)requestAnimationFrame(()=>el('swap-collection')?.focus({preventScroll:true}));
+  };
   if(notes){
+    content.classList.add('note-collection');
     el('upload').textContent='Write';
     el('upload').title='Write a note';
     el('manage').title='Edit notes';
@@ -522,8 +529,7 @@ function mount(data, query = '') {
       heading.textContent=p.title || 'Note';
       heading.classList.toggle('sr-only',!p.title);
       el('letter-body').textContent=p.text;
-      detailsFor(p,el('letter-details'));
-      reader.dataset.paper=String(parseInt(p.id.slice(-4),16)%5);
+      el('letter-details').replaceChildren(make('time',dateText(p)));
       reader.hidden=false;
       viewer.hidden=false;
       document.body.classList.add('viewing');
@@ -843,8 +849,53 @@ function mount(data, query = '') {
   el('prev-year').onclick=()=>{calendarYear--;renderCalendar()};
   el('next-year').onclick=()=>{calendarYear++;renderCalendar()};
   let albumScroll=0;
+  let slide;
+  function switchCollection(){
+    if(reduce.matches || !stage.animate || active)return mount(data);
+    // Capture the visible layer before mount replaces the toolbar and filters.
+    // A second tap reverses from the current position, even mid-slide.
+    const node=view?content:cloud;
+    const progress=slide?Number(getComputedStyle(node).opacity):1;
+    slide?.cancel();
+    const rect=view?node.getBoundingClientRect():null;
+    if(!view)node.style.transform=getComputedStyle(node).transform;
+    mount(data,'',{node,rect,progress});
+  }
+  function slideCollection({node,rect,progress}){
+    // Only the content moves. The old layer is decorative until it slides out.
+    const incoming=view?content:cloud;
+    const container=view?page:stage;
+    node.removeAttribute('id');
+    node.inert=true;
+    node.setAttribute('aria-hidden','true');
+    node.classList.add(view?'leaving-grid':'leaving-heart');
+    if(view){
+      Object.assign(node.style,{top:rect.top+'px',left:rect.left+'px',width:rect.width+'px'});
+    }else if(!compact.matches){
+      const edge=Math.max(monthNav.getBoundingClientRect().right,innerWidth-categoryNav.getBoundingClientRect().left);
+      stage.style.setProperty('--rail-inset',edge+'px');
+      stage.classList.add('sliding');
+    }
+    container.append(node);
+    const distance=(notes?1:-1)*(view?innerWidth:Math.min(innerWidth*.96,innerHeight*1.05));
+    const frame=(position,opacity)=>({translate:position*distance+'px 0',opacity});
+    const timing={duration:Math.max(140,460*progress),easing:'cubic-bezier(.32,0,.18,1)',fill:'both'};
+    const exit=node.animate([frame(progress-1,progress),frame(-1,0)],timing);
+    slide=incoming.animate([frame(progress,1-progress),frame(0,1)],timing);
+    const finish=()=>{
+      exit.cancel();
+      node.remove();
+      stage.classList.remove('sliding');
+      stage.style.removeProperty('--rail-inset');
+      slide.onfinish=slide.oncancel=null;
+      slide.cancel();
+      slide=null;
+    };
+    slide.onfinish=slide.oncancel=finish;
+  }
   function refresh(){
-    if(notesRoute()!==notes){mount(data);return}
+    if(notesRoute()!==notes){switchCollection();return}
+    slide?.finish();
     closePhoto(false);closeMenu();
     const key=notes?location.hash.replace(/^#notes\/?/,''):location.hash.slice(1);
     const before=view;
@@ -924,7 +975,15 @@ function mount(data, query = '') {
     calendarYear=railYear;
     renderCalendar();
   },{signal});
+  // Lay out the incoming heart before enabling individual filter transitions.
+  if(outgoing)cloud.classList.add('switched','resizing');
   filters();refresh();
+  if(outgoing && !!outgoing.rect===!!view){
+    if(view)page.getAnimations().forEach(animation=>animation.finish());
+    slideCollection(outgoing);
+  }
+  if(outgoing)requestAnimationFrame(()=>cloud.classList.remove('resizing'));
+  outgoing=null;
 }
 
 window.addEventListener('pagehide', () => {

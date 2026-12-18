@@ -1,17 +1,14 @@
 /* Printed notes share the same moving layer, stacks and grids as photos. */
-[data-paper="0"]{--paper:#fbefe8}
-[data-paper="1"]{--paper:#f1f1e6}
-[data-paper="2"]{--paper:#f9ebef}
-[data-paper="3"]{--paper:#ebf1f5}
-[data-paper="4"]{--paper:#faf4df}
+:root{--note-paper:#f9ebef}
+.letter-card,#letter-reader{background:var(--note-paper)}
 .letter-card{
   position:relative;display:block;width:100%;aspect-ratio:10/11;container-type:inline-size;
-  background:var(--paper,#faf4eb);color:#2b2622;text-align:left;
+  color:#2b2622;text-align:left;
   border-radius:5%;box-shadow:0 3px 9px #40281a16,0 1px 2px #40281a13;
   overflow:hidden;pointer-events:none;transition:box-shadow .3s,transform .35s var(--ease)
 }
 .letter-paper{
-  display:flex;flex-direction:column;gap:5cqw;position:absolute;inset:0;padding:12% 10% 20%;
+  display:flex;flex-direction:column;gap:5cqw;position:absolute;inset:0;padding:12% 10%;
   font:400 8.3cqw/1.23 var(--title-font);overflow-wrap:anywhere;letter-spacing:-.01em
 }
 .letter-paper strong{
@@ -23,15 +20,9 @@
   -webkit-mask-image:linear-gradient(#000 64%,transparent);
   mask-image:linear-gradient(#000 64%,transparent)
 }
-.letter-paper::after,#letter-reader::before{
-  content:"";background:#b25152;display:block;
-  --heart:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21C9 18.5 2 13.5 2 8.2a5.45 5.45 0 0 1 10-3 5.45 5.45 0 0 1 10 3C22 13.5 15 18.5 12 21Z'/%3E%3C/svg%3E");
-  -webkit-mask:var(--heart) center/contain no-repeat;mask:var(--heart) center/contain no-repeat
-}
-.letter-paper::after{position:absolute;bottom:7%;right:9%;width:12cqw;height:12cqw;transform:rotate(-9deg)}
 .photo .letter-card{height:100%;transform:rotate(var(--tilt))}
 .photo.front .letter-card{transform:rotate(calc(var(--tilt)*.45))}
-.notes-view .stack{aspect-ratio:10/11}
+.note-collection .stack{aspect-ratio:10/11}
 .stack .letter-card{position:absolute;inset:0}
 .stack .letter-card:first-child{z-index:2}
 .stack .letter-card:nth-child(2){transform:translate(-19%,2%) rotate(-10deg)}
@@ -42,12 +33,12 @@
   .album:hover .letter-card:nth-child(2){transform:translate(-25%,3%) rotate(-14deg)}
   .album:hover .letter-card:nth-child(3){transform:translate(25%,3%) rotate(14deg)}
 }
-.notes-view .grid{gap:20px 16px}
-.notes-view .list-view .grid{grid-template-columns:repeat(auto-fill,minmax(min(185px,100%),1fr));gap:16px}
-.notes-view .list-view .grid button{aspect-ratio:auto}
+.note-collection .grid{gap:20px 16px}
+.list-view .note-collection .grid{grid-template-columns:repeat(auto-fill,minmax(min(185px,100%),1fr));gap:16px}
+.list-view .note-collection .grid button{aspect-ratio:auto}
 @media(max-width:600px){
   .notes-view #page.list-view .pagebody{padding-inline:15px}
-  .notes-view .list-view .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .list-view .note-collection .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .notes-view #search-area{margin-inline:0}
 }
 /* Long letters scroll independently of the page. Keep the close button in reach. */
@@ -60,16 +51,13 @@
   width:min(100%,600px);max-height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;
   touch-action:pan-y;scrollbar-width:thin;cursor:auto;user-select:text;-webkit-user-select:text;
   padding:clamp(24px,6vw,54px) clamp(22px,6vw,52px) clamp(22px,4vw,38px);
-  border-radius:20px;background:color-mix(in srgb,var(--paper) 62%,white);
+  border-radius:20px;
   color:#28231f;box-shadow:0 5px 28px #39221012;overflow-wrap:anywhere;
   animation:letter-open .26s var(--ease) both
 }
-#letter-reader::before{width:20px;height:20px;transform:rotate(-9deg);margin:0 0 22px}
 #letter-reader:focus{outline:none}
 #letter-title{font:500 clamp(27px,5vw,36px)/1.1 var(--title-font);letter-spacing:-.04em;margin:0 0 20px;text-wrap:balance}
-#letter-body{font:400 clamp(19px,3vw,22px)/1.5 var(--title-font);letter-spacing:-.008em;white-space:pre-wrap;text-wrap:pretty}
-#letter-details{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:30px}
-#letter-details .photo-tags{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none;min-width:0}
-#letter-details .category{border:1px solid #29241f2b;border-radius:11px;font:400 14px/1 var(--title-font);padding:7px 10px 5px;max-width:100%}
+#letter-body{font:400 clamp(19px,3vw,22px)/1.38 var(--title-font);letter-spacing:-.008em;white-space:pre-wrap;text-wrap:pretty}
+#letter-details{text-align:right;margin-top:26px}
 #letter-details time{color:var(--muted);font:400 13px/1.3 var(--label)}
 @keyframes letter-open{from{opacity:.35;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}

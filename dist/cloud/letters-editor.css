@@ -32,11 +32,11 @@
   min-width: 0;
   text-align: left;
   color: var(--ink);
-  background: var(--card);
+  background: var(--note-paper);
   border-radius: 14px;
 }
 @media (hover:hover) {
-  #photo-manager .pm-letter-list button:hover { background: var(--quiet) }
+  #photo-manager .pm-letter-list button:hover { box-shadow: inset 0 0 0 1px #40281a24 }
 }
 #photo-manager .pm-letter-summary {
   display: flex;
@@ -66,5 +66,5 @@
 }
 #photo-manager .pm-stack > .pm-letter-summary {
   border-radius: 14px;
-  background: var(--card);
+  background: var(--note-paper);
 }
