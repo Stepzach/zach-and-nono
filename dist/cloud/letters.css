@@ -160,6 +160,23 @@
 [data-photos="4"] #letter-prints img:nth-child(2){--tilt:2deg;translate:0 -6px}
 [data-photos="4"] #letter-prints img:nth-child(3){--tilt:-3deg;translate:0 4px;z-index:1}
 
+/* Give four photos more room on phones with enough height for two rows. */
+@media (min-height:540px){
+  @container (width < 724px){
+    [data-photos="4"] #letter-prints{
+      display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:420px;
+      --size:97%;--cap:min(20svh,190px)
+    }
+    [data-photos="4"] #letter-prints img:nth-child(odd){justify-self:end;margin:0 -3px 0 0;translate:none}
+    [data-photos="4"] #letter-prints img:nth-child(even){justify-self:start;margin:0 0 0 -3px;translate:none}
+    [data-photos="4"] #letter-prints img:nth-child(-n+2){align-self:end;margin-bottom:-3px}
+    [data-photos="4"] #letter-prints img:nth-child(n+3){align-self:start;margin-top:-3px}
+    [data-photos="4"] #letter-prints img:nth-child(1){--tilt:-5deg}
+    [data-photos="4"] #letter-prints img:nth-child(2){--tilt:4deg}
+    [data-photos="4"] #letter-prints img:nth-child(3){--tilt:3deg}
+    [data-photos="4"] #letter-prints img:nth-child(4){--tilt:-4deg}
+  }
+}
 /* On wide screens the same photos frame the whole message, including its date. */
 @container (min-width:724px){
   #letter-page[data-photos]{
