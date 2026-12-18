@@ -320,7 +320,7 @@ test('enforces unique active categories, a valid primary and the three-category 
   assert.deepEqual(await photos(call), []);
 });
 
-const note = {text: 'A walk by the canal.\n\nA picnic by the river.', categories:['London','Together'], year:2026, month:8};
+const note = {text: 'A walk by the canal.\n\nA picnic by the river.', categories:['Love notes'], year:2026, month:8};
 async function notes(call) {
   const state = await (await expectOK(await call('GET', 'state'))).json();
   assert(Array.isArray(state.notes));
@@ -338,10 +338,10 @@ test('notes persist across sessions, edit independently and require explicit per
   const path = 'notes/'+id;
   const [saved] = await notes(second);
   assert(saved.createdAt > 0);
-  assert.deepEqual(saved, {...note,id,title:'',category:'London',createdAt:saved.createdAt,deletedAt:null});
-  const revised = {title:'A picnic',text:'This afternoon 🌿',categories:['Paris','Food','Holidays'],year:2025,month:4};
+  assert.deepEqual(saved, {...note,id,title:'',category:'Love notes',createdAt:saved.createdAt,deletedAt:null,photoIds:[]});
+  const revised = {title:'A picnic',text:'This afternoon 🌿',categories:['Poems'],year:2025,month:4};
   await expectOK(await second('PATCH', path, {...revised,title:'  A picnic  ', createdAt:1}));
-  assert.deepEqual(await notes(first), [{...saved,...revised,category:'Paris'}]);
+  assert.deepEqual(await notes(first), [{...saved,...revised,category:'Poems'}]);
   assert.equal((await first('DELETE', path, undefined, false)).status,409);
   assert.equal((await notes(first)).length,1);
   await expectOK(await second('DELETE', path));
@@ -354,7 +354,94 @@ test('notes persist across sessions, edit independently and require explicit per
   assert.equal(env.PHOTOS.entries.size,0);
 });
 
-test('notes validate text, title, date, unique tags and full-size Unicode while keeping photo caption limits', async t => {
+test('notes require exactly one approved category on creation and edit, keeping both storage fields in sync', async t => {
+  const {login,env}=fixture(t);
+  const call=await login();
+  const {id}=await (await expectOK(await call('POST','notes',note))).json();
+  const path='notes/'+id;
+  const before=await notes(call);
+  for (const fields of [
+    {categories:undefined}, {categories:null}, {categories:'Poems'}, {categories:[]},
+    {categories:[null]}, {categories:['']}, {categories:['London']}, {categories:['Other']},
+    {categories:['Love notes','Poems']}, {categories:['Poems','Poems']},
+    {category:'Poems',categories:['Reminders']}, {category:'Reminders',categories:['Reminders','My admiration']},
+    {category:'Free text',categories:undefined}
+  ]) {
+    for (const [method,endpoint] of [['POST','notes'],['PATCH',path]]) {
+      const response=await call(method,endpoint,{...note,text:'Do not save this',...fields});
+      assert.equal(response.status,400);
+      assert.match((await response.json()).error,/one note category/);
+    }
+  }
+  assert.deepEqual(await notes(call),before);
+  for (const category of ['My admiration','Reminders','Poems','Love notes']) {
+    const categories=[category];
+    await expectOK(await call('PATCH',path,{...note,category,categories}));
+    const row=env.DB.prepare('SELECT category,categories FROM notes WHERE id=?').bind(id).first();
+    assert.equal(row.category,category);
+    assert.equal(row.categories,JSON.stringify(categories));
+    const created=await (await expectOK(await call('POST','notes',{...note,category,categories:undefined}))).json();
+    const saved=(await notes(call)).find(n=>n.id===created.id);
+    assert.equal(saved.category,category);
+    assert.deepEqual(saved.categories,categories);
+  }
+});
+
+test('older notes receive an empty photo list and retain their original content and dates', async t => {
+  const {env,login}=fixture(t);
+  const id=ORIGINAL.repeat(2);
+  env.DB.exec('CREATE TABLE notes (id TEXT PRIMARY KEY, title TEXT, text TEXT, category TEXT, categories TEXT, year INTEGER, month INTEGER, createdAt INTEGER, deletedAt INTEGER)');
+  env.DB.prepare('INSERT INTO notes(id,title,text,category,categories,year,month,createdAt) VALUES(?,?,?,?,?,?,?,?)')
+    .bind(id,'A letter',note.text,note.categories[0],JSON.stringify(note.categories),2026,8,12345).run();
+  const call=await login();
+  assert.deepEqual(await notes(call),[{...note,id,title:'A letter',category:'Love notes',createdAt:12345,deletedAt:null,photoIds:[]}]);
+  assert.equal(env.DB.prepare('SELECT photoIds FROM notes').first('photoIds'),'[]');
+  await expectOK(await call('PATCH','notes/'+id,{...note,photoIds:[ORIGINAL]}));
+  assert.deepEqual((await notes(call))[0].photoIds,[ORIGINAL]);
+});
+
+test('notes retain up to four ordered gallery references across sessions and never copy or delete media', async t => {
+  const {login,env}=fixture(t);
+  const first=await login(), second=await login();
+  const {id:upload}=await (await expectOK(await first('POST','photos',multipart()))).json();
+  const photoIds=[upload,ORIGINAL,'b'.repeat(16),'c'.repeat(16)];
+  const before=await photos(first);
+  const {id}=await (await expectOK(await first('POST','notes',{...note,photoIds}))).json();
+  const path='notes/'+id;
+  assert.equal(env.DB.prepare('SELECT photoIds FROM notes WHERE id=?').bind(id).first('photoIds'),JSON.stringify(photoIds));
+  assert.deepEqual((await notes(second))[0].photoIds,photoIds);
+  await expectOK(await second('PATCH',path,{...note,title:'Edited'}));
+  assert.deepEqual((await notes(first))[0].photoIds,photoIds);
+  const reordered=[ORIGINAL,upload];
+  await expectOK(await first('PATCH',path,{...note,photoIds:reordered}));
+  assert.deepEqual((await notes(second))[0].photoIds,reordered);
+  await expectOK(await second('PATCH',path,{...note,photoIds:[]}));
+  assert.deepEqual((await notes(first))[0].photoIds,[]);
+  await expectOK(await first('PATCH',path,{...note,photoIds:[upload]}));
+  await expectOK(await second('DELETE',path));
+  assert.deepEqual(await photos(first),before);
+  assert.equal(env.PHOTOS.entries.size,2);
+});
+
+test('invalid, repeated, or excessive photo links cannot create or overwrite notes', async t => {
+  const call=await fixture(t).login();
+  const {id}=await (await expectOK(await call('POST','notes',{...note,photoIds:[ORIGINAL]}))).json();
+  const before=await notes(call);
+  for (const photoIds of [
+    null, ORIGINAL, {}, [false], [null], [1234567890123456], [[ORIGINAL]], [ORIGINAL.toUpperCase()],
+    [''], ['a'.repeat(15)], ['a'.repeat(17)], ['a'.repeat(31)], ['a'.repeat(33)], ['g'.repeat(16)],
+    ['https://gallery.example.test/image.jpg'], [ORIGINAL,ORIGINAL], ['0','1','2','3','4'].map(x=>x.repeat(16))
+  ]) {
+    for (const [method,path] of [['POST','notes'],['PATCH','notes/'+id]]) {
+      const response=await call(method,path,{...note,text:'Must not be saved',photoIds});
+      assert.equal(response.status,400);
+      assert.match((await response.json()).error,/four different gallery photos/);
+    }
+  }
+  assert.deepEqual(await notes(call),before);
+});
+
+test('notes validate text, title, date and full-size Unicode while keeping photo caption limits', async t => {
   const call = await fixture(t).login();
   for (const invalid of [
     {text:undefined},{text:'  \n\t '},{text:42},{text:'a'.repeat(12001)},
@@ -376,7 +463,7 @@ test('imported D1 letters can share IDs with photos without affecting captions, 
   const call=await login();
   const {id}=await (await expectOK(await call('POST','photos',multipart()))).json();
   env.DB.prepare('INSERT INTO notes(id,title,text,category,categories,year,month,createdAt) VALUES(?,?,?,?,?,?,?,?)')
-    .bind(id,'My letter',note.text,'London',JSON.stringify(note.categories),2026,8,12345).run();
+    .bind(id,'My letter',note.text,note.categories[0],JSON.stringify(note.categories),2026,8,12345).run();
   const before=await photos(call);
   assert.equal((await notes(call))[0].text,note.text);
   await expectOK(await call('PATCH','notes/'+id,{...note,text:'A revised letter.'}));

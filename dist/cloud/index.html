@@ -32,9 +32,9 @@
   <link rel="stylesheet" href="manage.css?v=20">
   <link rel="stylesheet" href="memories.css?v=22">
   <link rel="stylesheet" href="picker.css?v=12">
-  <link rel="stylesheet" href="letters.css?v=22">
-  <link rel="stylesheet" href="letters-editor.css?v=22">
-  <script type="module" src="gallery.js?v=22"></script>
+  <link rel="stylesheet" href="letters.css?v=23">
+  <link rel="stylesheet" href="letters-editor.css?v=23">
+  <script type="module" src="gallery.js?v=23"></script>
 </head>
 <body>
   <noscript>Enable JavaScript to open Zach &amp; Nono.</noscript>
@@ -113,11 +113,22 @@
     </nav>
     <div id="scrim" hidden></div>
     <div id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="caption" aria-describedby="note-text">
-      <article id="letter-reader" tabindex="0" hidden>
-        <h2 id="letter-title"></h2>
-        <div id="letter-body"></div>
-        <footer id="letter-details"></footer>
-      </article>
+      <div id="letter-layer" hidden>
+        <nav id="linked-navigation" aria-label="Notes with this photo" hidden>
+          <button id="previous-letter" aria-label="Previous note">‹</button>
+          <span id="letter-number" aria-live="polite"></span>
+          <button id="next-letter" aria-label="Next note">›</button>
+        </nav>
+        <div id="letter-layout">
+          <div id="letter-left" class="letter-photos"></div>
+          <article id="letter-reader" tabindex="0" hidden>
+            <h2 id="letter-title"></h2>
+            <div id="letter-body"></div>
+            <footer id="letter-details"></footer>
+          </article>
+          <div id="letter-right" class="letter-photos"></div>
+        </div>
+      </div>
       <figure>
         <div id="photo-note" hidden><p id="note-text" aria-live="polite"></p></div>
         <button id="zoom" aria-label="Enlarge"><img id="preview" alt=""><img id="large" alt=""></button>

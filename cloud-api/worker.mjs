@@ -3,11 +3,13 @@ const origin = 'https://stepzach.github.io';
 const month = 30 * 86400000;
 const windowMs = 600000;
 const noteLimit = 65536; // Room for 12,000 four-byte characters and their metadata.
+const noteCategories = new Set(['Love notes', 'Poems', 'My admiration', 'Reminders']);
+const noteCategoryName = value => noteCategories.has(value) ? value : '';
 const schema = [
   'CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS attempts (scope TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, uploaded INTEGER DEFAULT 0, caption TEXT, category TEXT, categories TEXT, year INTEGER, month INTEGER, width INTEGER, height INTEGER, createdAt INTEGER, deletedAt INTEGER)',
-  'CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, title TEXT, text TEXT, category TEXT, categories TEXT, year INTEGER, month INTEGER, createdAt INTEGER, deletedAt INTEGER)',
+  "CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, title TEXT, text TEXT, category TEXT, categories TEXT, year INTEGER, month INTEGER, createdAt INTEGER, deletedAt INTEGER, photoIds TEXT NOT NULL DEFAULT '[]')",
   'CREATE INDEX IF NOT EXISTS bin ON photos(deletedAt)'
 ];
 let ready = false;
@@ -66,12 +68,13 @@ function categoryName(value) {
     default: return name;
   }
 }
-function metadata(input) {
+function metadata(input, forNote = false) {
   const names = input.categories === undefined ? [input.category] : input.categories;
-  if (!Array.isArray(names) || names.length < 1 || names.length > 3) return null;
-  const categories = names.map(categoryName);
+  if (!Array.isArray(names) || names.length < 1 || names.length > (forNote ? 1 : 3)) return null;
+  const normalize = forNote ? noteCategoryName : categoryName;
+  const categories = names.map(normalize);
   if (categories.includes('') || new Set(categories.map(s => s.toLowerCase())).size !== categories.length) return null;
-  if (input.category !== undefined && categoryName(input.category) !== categories[0]) return null;
+  if (input.category !== undefined && normalize(input.category) !== categories[0]) return null;
   if (!['number','string'].includes(typeof input.year) || !/^[1-9]\d{3}$/.test(String(input.year))) return null;
   if (input.month != null && !['number','string'].includes(typeof input.month)) return null;
   const m = Number(input.month ?? 0);
@@ -85,26 +88,39 @@ function fields(input) {
   return meta && caption.length <= 200 ? [caption, ...meta] : null;
 }
 
+function validPhotoIds(ids) {
+  return Array.isArray(ids) && ids.length <= 4 &&
+    ids.every(id => typeof id === 'string' && /^(?:[a-f0-9]{16}|[a-f0-9]{32})$/.test(id)) &&
+    new Set(ids).size === ids.length;
+}
+
 async function writeNote(req, db, id, now) {
   const missingNote = () => fail(404, 'Note not found. Refresh the gallery.');
+  const invalidNote = () => fail(400, 'Check the note and date, and choose one note category.');
   let op;
   if (req.method === 'DELETE' && id) {
     if (req.headers.get('X-Confirm-Delete') !== 'permanent') return fail(409, 'Refresh the gallery before deleting.');
     op = db.prepare('DELETE FROM notes WHERE id=?').bind(id);
   } else if (req.method === (id ? 'PATCH' : 'POST')) {
     const input = await smallJSON(req, noteLimit);
-    if (typeof input?.text !== 'string' || (input.title !== undefined && typeof input.title !== 'string')) return invalid();
+    if (typeof input?.text !== 'string' || (input.title !== undefined && typeof input.title !== 'string')) return invalidNote();
     const title = input.title?.trim() || '', text = input.text.trim();
-    if (!text || [...text].length > 12000 || [...title].length > 100) return invalid();
-    const meta = metadata(input);
-    if (!meta) return invalid();
+    if (!text || [...text].length > 12000 || [...title].length > 100) return invalidNote();
+    const meta = metadata(input, true);
+    if (!meta) return invalidNote();
+    if (input.photoIds !== undefined && !validPhotoIds(input.photoIds)) {
+      return fail(400, 'Choose up to four different gallery photos.');
+    }
+    // An omitted field preserves links on edit. Sending [] explicitly clears them.
+    const links = input.photoIds === undefined ? null : JSON.stringify(input.photoIds);
     if (!id) {
       id = random();
-      await db.prepare('INSERT INTO notes(id,title,text,category,categories,year,month,createdAt) VALUES(?,?,?,?,?,?,?,?)')
-        .bind(id, title, text, ...meta, now).run();
+      await db.prepare('INSERT INTO notes(id,title,text,category,categories,year,month,createdAt,photoIds) VALUES(?,?,?,?,?,?,?,?,?)')
+        .bind(id, title, text, ...meta, now, links ?? '[]').run();
       return json({id}, 201);
     }
-    op = db.prepare('UPDATE notes SET title=?,text=?,category=?,categories=?,year=?,month=? WHERE id=?').bind(title, text, ...meta, id);
+    op = db.prepare('UPDATE notes SET title=?,text=?,category=?,categories=?,year=?,month=?,photoIds=COALESCE(?,photoIds) WHERE id=?')
+      .bind(title, text, ...meta, links, id);
   } else return missingNote();
   return (await op.run()).meta.changes ? json({ok:true}) : missingNote();
 }
@@ -179,13 +195,17 @@ async function route(req, env, ctx) {
   if (!login && !auth) return denied();
   if (!ready) {
     await db.batch(schema.map(sql => db.prepare(sql)));
-    const columns = async () => (await db.prepare('PRAGMA table_info(photos)').all()).results.map(c => c.name);
-    const existing = await columns();
-    for (const [name, type] of [['month', 'INTEGER'], ['categories', 'TEXT']]) {
-      if (existing.includes(name)) continue;
-      try { await db.prepare('ALTER TABLE photos ADD COLUMN ' + name + ' ' + type).run(); }
-      catch (e) { if (!(await columns()).includes(name)) throw e; }
-    }
+    const ensureColumns = async (table, required) => {
+      const columns = async () => (await db.prepare('PRAGMA table_info(' + table + ')').all()).results.map(c => c.name);
+      const existing = await columns();
+      for (const [name, type] of required) {
+        if (existing.includes(name)) continue;
+        try { await db.prepare('ALTER TABLE ' + table + ' ADD COLUMN ' + name + ' ' + type).run(); }
+        catch (e) { if (!(await columns()).includes(name)) throw e; }
+      }
+    };
+    await ensureColumns('photos', [['month', 'INTEGER'], ['categories', 'TEXT']]);
+    await ensureColumns('notes', [['photoIds', "TEXT NOT NULL DEFAULT '[]'"]]);
     ready = true;
   }
   if (login) return signIn(req, env, now);
@@ -206,6 +226,11 @@ async function route(req, env, ctx) {
     // Legacy rows keep null here so the gallery can apply its curated defaults.
     for (const item of [...photos.results, ...notes.results]) {
       if (item.categories !== null) item.categories = JSON.parse(item.categories);
+    }
+    for (const item of notes.results) {
+      let ids;
+      try { ids = JSON.parse(item.photoIds); } catch { ids = []; }
+      item.photoIds = validPhotoIds(ids) ? ids : [];
     }
     return json({photos:photos.results, notes:notes.results});
   }

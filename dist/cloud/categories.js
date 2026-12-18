@@ -1,3 +1,5 @@
+export const noteCategoryNames = Object.freeze(['Love notes', 'Poems', 'My admiration', 'Reminders']);
+
 // Canonical album names. Stable image IDs keep these choices independent of display order.
 export const categoryNames = [
   'London', 'Food', 'Goofy Nono', 'Together',

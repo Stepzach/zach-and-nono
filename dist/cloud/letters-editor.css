@@ -68,3 +68,92 @@
   border-radius: 14px;
   background: var(--note-paper);
 }
+
+/* Reuse the sheet for the library. Keep the selection within reach while scrolling. */
+#photo-manager .pm-choose-photos {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 14px 4px 12px;
+  border-radius: 12px;
+  background: var(--quiet);
+  color: var(--ink);
+  font: 400 17px/1.2 var(--title-font);
+}
+#photo-manager .pm-choose-photos > :first-child { padding-top: 3px }
+#photo-manager .pm-choose-photos:hover { background: var(--hover) }
+#photo-manager .pm-photo-strip {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+#photo-manager .pm-remove-photo {
+  position: relative;
+  min-height: 0;
+  width: clamp(44px, 15vw, 66px);
+  aspect-ratio: 1;
+  border-radius: 9px;
+}
+#photo-manager .pm-remove-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+#photo-manager .pm-remove-photo::after,
+#photo-manager .pm-photo-library button[aria-pressed=true]::after {
+  content: "×";
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #0002;
+  font: 400 16px/1 var(--label);
+}
+#photo-manager .pm-photo-library button[aria-pressed=true] {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+#photo-manager .pm-photo-library button[aria-pressed=true]::after {
+  content: attr(data-order);
+  width: 24px;
+  height: 24px;
+  font-size: 14px;
+  background: var(--ink);
+  color: var(--surface);
+}
+#photo-manager .pm-photo-count {
+  color: var(--muted);
+  margin-left: 10px;
+  white-space: nowrap;
+  font: 400 15px/1 var(--label);
+  font-variant-numeric: tabular-nums;
+}
+#photo-manager.pm-choosing .pm-photo-library { gap: 12px }
+#photo-manager .pm-photo-library input {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: 0 0 0 8px var(--surface);
+}
+#photo-manager .pm-photo-library .pm-grid { gap: 9px }
+#photo-manager .pm-photo-library .pm-grid button {
+  position: relative;
+  min-width: 0;
+  border-radius: 10px;
+  background: var(--quiet);
+  scroll-margin-top: 60px;
+}
+#photo-manager.pm-choosing .pm-actions { flex-wrap: nowrap; gap: 8px }
+#photo-manager.pm-choosing .pm-primary { min-width: 74px; padding-inline: 12px }
+#photo-manager.pm-choosing .pm-remove-photo { width: clamp(44px, 14vw, 52px) }
+#photo-manager.pm-choosing.pm-short .pm-remove-photo { width: 44px }
+#photo-manager.pm-choosing.pm-short .pm-photo-library input { position: static }

@@ -1,4 +1,4 @@
-import { categoryNames, photoCategories, canonicalCategory } from './categories.js?v=14';
+import { categoryNames, photoCategories, noteCategoryNames } from './categories.js?v=23';
 import { originalMonths } from './months.js?v=6';
 
 export const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -91,18 +91,14 @@ export function mergeArchive(albums, state) {
   return [...groups.values()];
 }
 
-// Share the gallery's album navigation while keeping letters and photo captions independent.
+// A category stays available for writing and filtering even before its first note.
 export function noteAlbums(rows = []) {
-  const albums = new Map();
+  const albums = new Map(noteCategoryNames.map(name => [name, {name, photos:[]}]));
   for (const row of rows) {
     if (row.deletedAt || !row.text?.trim()) continue;
-    const categories = [...new Set((row.categories ?? [row.category]).map(canonicalCategory).filter(Boolean))];
-    if (!categories.length) categories.push('Together');
-    const item = {...row, title: row.title || '', categories, category:categories[0]};
-    for (const name of categories) {
-      if (!albums.has(name)) albums.set(name, {name, photos:[]});
-      albums.get(name).photos.push(item);
-    }
+    const category = [row.category, ...(row.categories || [])].find(name => albums.has(name)) || noteCategoryNames[0];
+    const photoIds = Array.isArray(row.photoIds) ? [...new Set(row.photoIds)].slice(0,4) : [];
+    albums.get(category).photos.push({...row, title:row.title || '', category, categories:[category], photoIds});
   }
   return [...albums.values()];
 }

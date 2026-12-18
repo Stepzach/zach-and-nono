@@ -1,8 +1,8 @@
-import { categoryNames, albumCovers } from './categories.js?v=14';
+import { categoryNames, albumCovers } from './categories.js?v=23';
 import { originalPosition } from './months.js?v=6';
 import { enter } from './gate.js?v=21';
-import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=21';
-import { showManager } from './manage.js?v=21';
+import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=23';
+import { showManager } from './manage.js?v=23';
 
 // Only keyboard navigation needs a focus ring. A tap can also move focus in a dialog.
 document.addEventListener('pointerdown',event=>{
@@ -117,13 +117,24 @@ function mount(data, query = '', outgoing = null) {
 };
   const initial = Object.keys(descriptions);
   const originalIndex = a => categoryNames.indexOf(a.name);
-  if(!notes)for (const a of archive) {
+  const photoById=new Map();
+  for (const a of data.photos) {
     for (const photo of a.photos) {
       photo.year = Number(photo.year || a.year || 2026);
       photo.caption = photo.caption?.trim() || '';
       photo.alt ||= descriptions[photo.id] || a.name;
+      if(!photo.deletedAt)photoById.set(photo.id,photo);
     }
   }
+  const notesByPhoto=new Map();
+  if(!notes)for(const group of data.notes)for(const letter of group.photos){
+    for(const id of letter.photoIds || []){
+      if(!photoById.has(id))continue;
+      if(!notesByPhoto.has(id))notesByPhoto.set(id,[]);
+      notesByPhoto.get(id).push(letter);
+    }
+  }
+  for(const linked of notesByPhoto.values())linked.sort((a,b)=>b.year-a.year || b.month-a.month || b.createdAt-a.createdAt);
   const el = id => document.getElementById(id);
   const all = q => Array.from(document.querySelectorAll(q));
   const make = (tag, text, cls) => {
@@ -136,9 +147,10 @@ function mount(data, query = '', outgoing = null) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
   const knownSlugs = ['london','food','goofy','us','beautiful','outfits','paris','holidays'];
-  const slugs = archive.map(a => knownSlugs[originalIndex(a)] || 'album-' + encodeURIComponent(a.name));
+  const slugs = archive.map(a => notes ? a.name.toLowerCase().replaceAll(' ','-') :
+    knownSlugs[originalIndex(a)] || 'album-' + encodeURIComponent(a.name));
   const title = i => archive[i].name.replace("'",'’');
-  const order = () => archive.map((a,i)=>i).sort((a,b)=>title(a).localeCompare(title(b),'en'));
+  const order = () => archive.map((a,i)=>i).sort((a,b)=>notes?a-b:title(a).localeCompare(title(b),'en'));
   // Index each photo once, but use every membership for browsing and filtering.
   const photos = archive.flatMap((a,album) => a.photos.filter(p=>p.category===a.name)
     .map(p=>notes ? {...p,album,width:10,height:11} : {...p,album}));
@@ -151,7 +163,7 @@ function mount(data, query = '', outgoing = null) {
     originalPosition(a.id) - originalPosition(b.id)
   );
   const years = [...new Set(photos.map(p=>p.year))].sort();
-  const previewLabel = p => [notes ? p.title || p.text.slice(0,80) : p.alt,categoryText(p),dateText(p),p.caption?'Has a note':''].filter(Boolean).join(', ');
+  const previewLabel = p => [notes ? p.title || p.text.slice(0,80) : p.alt,categoryText(p),dateText(p),notesByPhoto.has(p.id)?'Used in a note':''].filter(Boolean).join(', ');
   function letterCard(p) {
     const card=make('span',null,'letter-card');
     card.setAttribute('aria-hidden','true');
@@ -162,7 +174,7 @@ function mount(data, query = '', outgoing = null) {
     return card;
   }
   function addNoteBadge(parent,p){
-    if(!p.caption)return;
+    if(!notesByPhoto.has(p.id))return;
     const badge=make('span',null,'note-badge');
     badge.setAttribute('aria-hidden','true');
     parent.append(badge);
@@ -173,6 +185,10 @@ function mount(data, query = '', outgoing = null) {
   const categoryNav=el('categories'), monthNav=el('month-rail');
   const shell=el('gallery-shell');
   const reader=el('letter-reader');
+  const letterLayer=el('letter-layer'), navigation=el('linked-navigation');
+  const letterLayout=el('letter-layout');
+  const sides=[el('letter-left'),el('letter-right')];
+  let linkedIndex=-1, noteLink=null;
   const swap=el('swap-collection');
   swap.textContent=notes?'Switch to photos':'Switch to notes';
   swap.onclick=()=>{
@@ -497,14 +513,14 @@ function mount(data, query = '', outgoing = null) {
     // Keep the bubble clear of the close button, including on a short landscape screen.
     const besideClose=!note.hidden && small && (W+note.offsetWidth)/2+12<dismiss.left;
     const top=(besideClose?dismiss.top+4:(dismiss.bottom||56))+(note.hidden?0:note.offsetHeight);
-    const bottom=note.hidden?121:(el('caption').offsetHeight||52)+36;
+    const bottom=note.hidden&&!noteLink?121:(el('caption').offsetHeight||52)+36;
     const heightCap=Math.min(H-top-bottom,H*(enlarged?.72:small?.63:.47));
     const widthCap=Math.min(W-2*pad,W*(enlarged?.93:small?.78:.44));
     const w=Math.max(1,Math.min(widthCap,heightCap*ratio));
     const h=w/ratio;
     const margin=Math.max(pad+w/2,note.hidden?0:note.offsetWidth/2+18);
     const x=small||enlarged?W/2:clamp(anchor.x,margin,W-margin);
-    const centre=note.hidden?H*.46:(H+top-bottom)/2;
+    const centre=note.hidden&&!noteLink?H*.46:(H+top-bottom)/2;
     const y=clamp(small||enlarged?centre:anchor.y,top+h/2,H-bottom-h/2);
     text.tabIndex=!note.hidden&&text.scrollHeight>text.clientHeight?0:-1;
     const figure=viewer.querySelector('figure');
@@ -519,22 +535,65 @@ function mount(data, query = '', outgoing = null) {
     const tags=make('ul',null,'photo-tags');
     for(const name of p.categories)tags.append(make('li',name.replace("'",'’'),'category'));
     info.replaceChildren(tags,make('time',dateText(p)));
+    const count=notesByPhoto.get(p.id)?.length || 0;
+    info.classList.toggle('with-link',count>0);
+    noteLink=null;
+    if(count){
+      noteLink=make('button',null,'linked-note');
+      noteLink.type='button';
+      noteLink.append(make('span',count===1?'This photo appears in a note':'This photo appears in '+count+' notes'),
+        make('strong',count===1?'See note →':'See notes →'));
+      noteLink.onclick=()=>showLinkedNote(0);
+      info.append(noteLink);
+    }
     info.scrollTop=0;
   }
+  function placeLetterPhotos(p){
+    // Resolve against the visible gallery first so a deleted photo never leaves a gap.
+    const linked=(p.photoIds || []).map(id=>photoById.get(id)).filter(Boolean).slice(0,4);
+    letterLayout.dataset.count=String(linked.length);
+    for(const side of sides)side.replaceChildren();
+    linked.forEach((photo,i)=>{
+      const image=make('img');
+      image.alt=photo.alt;
+      image.draggable=false;
+      image.width=photo.width;
+      image.height=photo.height;
+      setImage(image,photo.src);
+      sides[i%2].append(image);
+    });
+  }
+  function showLetter(p){
+    const heading=el('letter-title');
+    heading.textContent=p.title || 'Note';
+    heading.classList.toggle('sr-only',!p.title);
+    el('letter-body').textContent=p.text;
+    el('letter-details').replaceChildren(make('time',dateText(p)));
+    placeLetterPhotos(p);
+    viewer.setAttribute('aria-labelledby','letter-title');
+    viewer.setAttribute('aria-describedby','letter-body');
+    letterLayer.hidden=reader.hidden=viewer.hidden=false;
+    document.body.classList.add('viewing');
+    reader.scrollTop=0;
+    reader.focus({preventScroll:true});
+  }
+  function showLinkedNote(index){
+    const linked=notesByPhoto.get(active.id);
+    linkedIndex=(index+linked.length)%linked.length;
+    navigation.hidden=linked.length<2;
+    el('letter-number').textContent=(linkedIndex+1)+' of '+linked.length;
+    viewer.querySelector('figure').inert=true;
+    viewer.classList.add('over-photo');
+    el('dismiss').setAttribute('aria-label','Back to photo');
+    showLetter(linked[linkedIndex]);
+  }
+  el('previous-letter').onclick=()=>move(-1);
+  el('next-letter').onclick=()=>move(1);
   function openPhoto(p,source,step=false){
     if(notes){
       if(!step)previous=source;
       active=p;closeMenu();
-      const heading=el('letter-title');
-      heading.textContent=p.title || 'Note';
-      heading.classList.toggle('sr-only',!p.title);
-      el('letter-body').textContent=p.text;
-      el('letter-details').replaceChildren(make('time',dateText(p)));
-      reader.hidden=false;
-      viewer.hidden=false;
-      document.body.classList.add('viewing');
-      reader.scrollTop=0;
-      reader.focus({preventScroll:true});
+      showLetter(p);
       return;
     }
     if(!step){
@@ -569,12 +628,25 @@ function mount(data, query = '', outgoing = null) {
   }
   function closePhoto(restore=true){
     if(!active)return;
+    if(notes||linkedIndex!==-1){
+      reader.hidden=letterLayer.hidden=navigation.hidden=true;
+      for(const side of sides)side.replaceChildren();
+    }
+    if(linkedIndex!==-1){
+      linkedIndex=-1;
+      viewer.classList.remove('over-photo');
+      viewer.querySelector('figure').inert=false;
+      viewer.setAttribute('aria-labelledby','caption');
+      viewer.setAttribute('aria-describedby','note-text');
+      el('dismiss').setAttribute('aria-label','Close');
+      if(restore){noteLink.focus({preventScroll:true});return}
+    }
     active=null;viewer.hidden=true;enlarged=false;
-    if(notes)reader.hidden=true;
     document.body.classList.remove('viewing');
     if(restore&&previous?.isConnected)previous.focus({preventScroll:true});
   }
   function move(step){
+    if(linkedIndex!==-1){showLinkedNote(linkedIndex+step);return}
     const list=view==='list'?results:view==='grid'?gridPhotos():selection;
     if(!list.includes(active)||list.length<2)return;
     openPhoto(list[(list.indexOf(active)+step+list.length)%list.length],null,true);
@@ -582,21 +654,21 @@ function mount(data, query = '', outgoing = null) {
   let swipe=null,justSwiped=false;
   viewer.addEventListener('pointerdown',e=>{
     justSwiped=false;
-    swipe=e.target.closest('#photo-note,figcaption')?null:[e.clientX,e.clientY];
+    swipe=e.target.closest('#photo-note,figcaption,#linked-navigation')?null:[e.clientX,e.clientY];
   });
   viewer.addEventListener('pointercancel',()=>{swipe=null;justSwiped=false});
   viewer.addEventListener('pointerup',e=>{
     if(!swipe)return;
     const x=e.clientX-swipe[0],y=e.clientY-swipe[1];swipe=null;
     if(Math.abs(x)>45&&Math.abs(x)>Math.abs(y)){justSwiped=true;move(x<0?1:-1)}
-    else if(y>65&&Math.abs(x)<y&&(!notes||!e.target.closest('#letter-reader'))){justSwiped=true;closePhoto()}
+    else if(y>65&&Math.abs(x)<y&&!e.target.closest('#letter-reader')){justSwiped=true;closePhoto()}
   });
   viewer.addEventListener('click',e=>{
     if(justSwiped){justSwiped=false;return}
     if(e.target.closest('#zoom')){
       if(enlarged)closePhoto();
       else{enlarged=true;positionPhoto()}
-    }else if(!e.target.closest('figcaption,#photo-note,#letter-reader'))closePhoto();
+    }else if(!e.target.closest('figcaption,#photo-note,#letter-reader,.letter-photos img,#linked-navigation'))closePhoto();
   });
   function closeMenu(){
     closeViews();
@@ -621,7 +693,8 @@ function mount(data, query = '', outgoing = null) {
   el('scrim').onclick=closeMenu;
   function manage(mode='edit'){
     closeMenu();
-    showManager({ albums:archive, mode, notes, onChange:async () => {
+    const noteCategory=notes?archive[slugs.indexOf(view==='grid'?gridFilter:albumFilter)]?.name:undefined;
+    showManager({ albums:archive, mode, notes, noteCategory, photoAlbums:data.photos, notesByPhoto, onChange:async () => {
       closePhoto(false);
       const scroll = shell.scrollTop;
       document.body.inert = true;
@@ -650,8 +723,12 @@ function mount(data, query = '', outgoing = null) {
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(e.key==='ArrowRight'?1:-1)}
     if(e.key==='Tab'){
       e.preventDefault();
-      const controls=[notes?reader:el('zoom'),el('dismiss')];
-      if(!notes&&el('note-text').tabIndex===0)controls.unshift(el('note-text'));
+      const reading=notes||linkedIndex!==-1;
+      const controls=reading?[reader]:[el('zoom')];
+      if(!reading&&el('note-text').tabIndex===0)controls.unshift(el('note-text'));
+      if(!reading&&noteLink)controls.push(noteLink);
+      if(linkedIndex!==-1&&!navigation.hidden)controls.push(el('previous-letter'),el('next-letter'));
+      controls.push(el('dismiss'));
       const next=controls.indexOf(document.activeElement)+(e.shiftKey?-1:1);
       controls[(next+controls.length)%controls.length].focus();
     }
@@ -665,14 +742,15 @@ function mount(data, query = '', outgoing = null) {
     const overview=make('div',null,'albums');
     for(const i of order()){
       const items=archive[i].photos;
-      if(!items.length)continue;
+      if(!items.length && !notes)continue;
       const link=make('a',null,'album');
       link.href='#'+route('albums/'+slugs[i]);
       const stack=make('div',null,'stack');
       stack.setAttribute('aria-hidden','true');
       const front=items.find(p=>p.id===albumCovers.get(archive[i].name)) || items[0];
       const rest=items.filter(p=>p!==front);
-      const covers=[front];
+      const covers=front?[front]:[];
+      if(!front)stack.classList.add('empty-paper');
       if(rest.length)covers.push(rest.pop());
       if(rest.length)covers.push(rest[Math.floor(rest.length/2)]);
       for(const p of covers){
@@ -686,7 +764,7 @@ function mount(data, query = '', outgoing = null) {
       link.append(stack,info);
       overview.append(link);
     }
-    if(!photos.length)overview.append(make('p',notes?'Write a note to create your first album.':'Add a photo to create your first album.'));
+    if(!photos.length&&!notes)overview.append(make('p','Add a photo to create your first album.'));
     content.append(overview);
   }
   const monthKey=(year,month)=>year+'-'+String(month).padStart(2,'0');
