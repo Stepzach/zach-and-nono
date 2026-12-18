@@ -76,7 +76,9 @@ export function showManager({ albums, mode='edit', notes=false, noteCategory, ph
   status.setAttribute('role', 'status');
   const actions = element('div', 'pm-actions');
   footer.append(status, actions);
-  dlg.append(heading, body, footer);
+  const dock = element('div', 'pm-footer-dock');
+  dock.append(footer);
+  dlg.append(heading, body, dock);
   document.body.append(dlg);
   dlg.addEventListener('keydown', event => event.stopPropagation());
   dlg.addEventListener('focusin', closeOtherPicker);
@@ -97,9 +99,11 @@ export function showManager({ albums, mode='edit', notes=false, noteCategory, ph
   });
   dlg.addEventListener('close', finish, { once: true });
 
-  // Keep the sheet and its fixed actions in the visible part of the screen.
+  // The fields follow the visual viewport. In Write and Upload the footer
+  // stays at the original screen bottom, behind the on-screen keyboard.
   const viewport = window.visualViewport;
-  let frame;
+  const touch = window.matchMedia?.('(any-pointer: coarse)');
+  let frame, restHeight = 0, lastWidth, covered = 0;
   function fitSheet() {
     frame = null;
     if (closed || !viewport || viewport.scale > 1.01) return;
@@ -108,7 +112,20 @@ export function showManager({ albums, mode='edit', notes=false, noteCategory, ph
     dlg.style.setProperty('--pm-top', Math.max(0, Math.round(viewport.offsetTop)) + 'px');
     dlg.classList.toggle('pm-short', height < 510);
     const focused = document.activeElement;
-    if (!body.contains(focused) || !focused.matches('input,select,textarea')) return;
+    const inField = body.contains(focused) && focused.matches('input,select,textarea');
+    if (mode === 'upload') {
+      const width = Math.round(viewport.width || window.innerWidth);
+      const layoutHeight = Math.max(height, window.innerHeight || 0);
+      // Some touch webviews resize the whole layout. Remember the height
+      // before typing there, but discard it on rotation or keyboard dismissal.
+      const keepHeight = touch?.matches && width === lastWidth &&
+        (inField || (covered > 0 && restHeight - height > 90));
+      restHeight = keepHeight ? Math.max(restHeight, layoutHeight) : layoutHeight;
+      lastWidth = width;
+      covered = Math.max(0, restHeight - height);
+      dlg.style.setProperty('--pm-covered', covered + 'px');
+    }
+    if (!inField) return;
     const field = focused.getBoundingClientRect(), bounds = body.getBoundingClientRect();
     if (field.bottom > bounds.bottom - 8) body.scrollTop += field.bottom - bounds.bottom + 8;
     else if (field.top < bounds.top + 8) body.scrollTop -= bounds.top + 8 - field.top;
@@ -775,6 +792,7 @@ export function showManager({ albums, mode='edit', notes=false, noteCategory, ph
     edit({category:noteCategory, month:now.getMonth() + 1, year:now.getFullYear()});
   } else pick = showUpload();
   dlg.showModal();
+  if (mode === 'upload') body.addEventListener('focusin', scheduleFit);
   viewport?.addEventListener('resize', scheduleFit);
   viewport?.addEventListener('scroll', scheduleFit);
   fitSheet();

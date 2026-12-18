@@ -315,8 +315,13 @@ body.reading #gallery-shell{overflow-x:hidden}
  --pm-height:100vh;--pm-height:100dvh;--pm-top:0px;--pm-gap:calc(var(--pm-height)*.2);
  --pm-pad:max(18px,env(safe-area-inset-left),env(safe-area-inset-right),calc((100vw - 710px)/2));
  position:fixed;inset:calc(var(--pm-top) + var(--pm-gap)) 0 auto;margin:0;
- width:100%;height:calc(var(--pm-height) - var(--pm-gap));max-height:none
+ --pm-dock:var(--pm-covered,0px);
+ width:100%;height:calc(var(--pm-height) + var(--pm-dock) - var(--pm-gap));max-height:none
 }
+/* Reserve the covered area below the scrollable fields. Done in the photo
+   picker still belongs above the keyboard when searching the library. */
+#photo-manager.pm-choosing{--pm-dock:0px}
+#photo-manager .pm-footer-dock{flex:none;display:flex;flex-direction:column;justify-content:flex-end;min-height:var(--pm-dock)}
 #photo-manager[data-mode=edit]{--pm-gap:max(28px,calc(env(safe-area-inset-top) + 6px),calc(var(--pm-height)*.09))}
 #photo-manager[data-mode=edit] .pm-body{padding-block:8px 14px}
 #photo-manager[data-mode=edit] .pm-body:has(.pm-grid){padding-bottom:max(16px,env(safe-area-inset-bottom))}
