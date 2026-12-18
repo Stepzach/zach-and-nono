@@ -57,7 +57,6 @@ h1{font-size:var(--title);font-weight:700;color:rgba(230,240,255,.82);letter-spa
 #caption{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:clamp(14px,2.7vh,30px);width:max(100%,260px);max-width:86vw;text-align:center;font-size:14px;line-height:1.4;letter-spacing:.005em;color:#eee;cursor:auto;text-shadow:0 1px 5px #000}
 #dismiss{position:absolute;right:max(20px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:grid;place-items:center;width:44px;height:44px;border-radius:50%}
 @media(hover:hover){#dismiss:hover{background:var(--quiet)}}
-body.viewing:not(.reading) #photos{filter:brightness(.27);transition:filter .5s}
 #empty,.retry{position:fixed;left:50%;top:50%;width:min(80vw,340px);transform:translate(-50%,-50%);text-align:center;font-size:16px;line-height:1.5;color:#ccd5df}
 #caption,.grid span{overflow-wrap:anywhere;max-width:100%}
 #caption{max-width:85vw;max-height:12dvh;overflow:auto;touch-action:pan-y}
@@ -152,21 +151,15 @@ body.reading :is(.rail,#compact,.credit){display:none}
   .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px}
 }
 
-/* The same view switch and editing control stay in place on every screen. */
-.view-switch{position:fixed;left:var(--edge);top:var(--top);z-index:22;color:#e3e9f0}
-.view-switch svg{pointer-events:none;position:absolute;right:12px;top:50%;transform:translateY(-50%)}
-#view-switch,#manage{background:#242528ed;border:1px solid #ffffff21;color:inherit;border-radius:999px;cursor:pointer;transition:background .2s,border-color .2s}
-#view-switch{appearance:none;-webkit-appearance:none;display:block;font:400 14px/1.2 Arial,sans-serif;letter-spacing:.01em;padding:0 36px 0 14px;height:38px;min-width:127px}
-#view-switch option{background:#252628;color:#eceff5}
-#manage{margin-top:8px;padding:0 15px;min-height:30px;font-size:13px;letter-spacing:.01em;color:#ebeff7}
-#view-switch:hover,#manage:hover{background:#303135;border-color:#ffffff46}
+#manage{background:#242528ed;border:1px solid #ffffff21;border-radius:999px;cursor:pointer;transition:background .2s,border-color .2s;margin-top:8px;padding:0 15px;min-height:30px;font-size:13px;letter-spacing:.01em;color:#ebeff7}
+#manage:hover{background:#303135;border-color:#ffffff46}
+/* List view */
 body.reading #page:after{display:none}
 #page.list-view .pagebody{max-width:1600px;padding:max(116px,calc(var(--top) + 90px)) var(--edge) max(32px,var(--bottom))}
 .list-view .grid{grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:clamp(5px,.65vw,11px)}
 .list-view .grid button,.list-view .grid img{aspect-ratio:1;width:100%;border-radius:5px}
 .list-view .grid img{height:100%;object-fit:cover}
 @media(max-width:919px),(max-height:559px){
-  #view-switch{height:38px;font-size:13px;min-width:118px;padding:0 30px 0 13px}
   #manage{margin-top:2px;padding:0 14px;min-height:32px}
   #page.list-view .pagebody{padding:10px 12px max(16px,var(--bottom))}
   .list-view .grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}

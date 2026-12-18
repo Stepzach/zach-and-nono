@@ -2,7 +2,8 @@ import { categoryNames, albumCovers } from './categories.js?v=23';
 import { originalPosition } from './months.js?v=6';
 import { enter } from './gate.js?v=24';
 import { monthNames, dateText, login, lock, readArchive, setImage, releaseMedia } from './api.js?v=23';
-import { showManager } from './manage.js?v=27';
+import { showManager } from './manage.js?v=29';
+import { viewMotion } from './motion.js?v=29';
 
 // Only keyboard navigation needs a focus ring. A tap can also move focus in a dialog.
 document.addEventListener('pointerdown',event=>{
@@ -309,6 +310,9 @@ function mount(data, query = '', outgoing = null) {
   }
   const heart=heartPoints(fields.length);
   const stage=el('cloud'), header=document.querySelector('header'), toolbar=el('compact');
+  const motion=viewMotion({fields,notes,shell,stage,cloud,page,header,compact,reduce,signal,
+    controls:[categoryNav,monthNav,toolbar,swap]});
+  const pageCards=[];
   const shapeWidth=ratio=>ratio>1.05 ? 1.11 : ratio<.57 ? .85 : 1;
   // Estimate how much area this set of photos covers at a base width of one pixel.
   const area=photos.reduce((sum,p)=>{
@@ -502,8 +506,9 @@ function mount(data, query = '', outgoing = null) {
     markFilter();layout();
     el('status').textContent=countPhotos(selection.length);
   }
+  let closing=null;
   function positionPhoto(){
-    if(!active||notes)return;
+    if(!active||notes||closing)return;
     const W=innerWidth,H=innerHeight;
     const ratio=active.width/active.height;
     const small=compact.matches||!!view;
@@ -625,6 +630,7 @@ function mount(data, query = '', outgoing = null) {
     reader.focus({preventScroll:true});
   }
   function showLinkedNote(index){
+    if(closing)return;
     const linked=notesByPhoto.get(active.id);
     linkedIndex=(index+linked.length)%linked.length;
     navigation.hidden=linked.length<2;
@@ -637,6 +643,8 @@ function mount(data, query = '', outgoing = null) {
   el('previous-letter').onclick=()=>move(-1);
   el('next-letter').onclick=()=>move(1);
   function openPhoto(p,source,step=false){
+    if(closing)return;
+    motion.stop();
     if(notes){
       if(!step)previous=source;
       active=p;closeMenu();
@@ -662,7 +670,7 @@ function mount(data, query = '', outgoing = null) {
     viewer.hidden=false;
     document.body.classList.add('viewing');
     positionPhoto();
-    if(!reduce.matches&&!step){
+    if(!reduce.matches&&!step&&viewer.animate){
       const figure=viewer.querySelector('figure');
       const r=figure.getBoundingClientRect();
       const dx=anchor.x-r.x-r.width/2,dy=anchor.y-r.y-r.height/2;
@@ -673,8 +681,70 @@ function mount(data, query = '', outgoing = null) {
     }
     el('zoom').focus({preventScroll:true});
   }
+  // Swiping can change the return destination, including to a different row.
+  // Scroll that row into view underneath the still-opaque viewer.
+  function returnTarget(){
+    const item=(view?pageCards:fields).find(({p})=>p.id===active.id);
+    if(!item)return;
+    const image=view?item.node:item.node.children[0].children[0];
+    previous=view?image.parentElement:item.node;
+    if(view){
+      const box=image.getBoundingClientRect();
+      const top=header.getBoundingClientRect().bottom+8;
+      if(box.bottom<=top || box.top>=innerHeight){
+        shell.scrollTop+=box.y+box.height/2-(top+innerHeight)/2;
+      }
+    }
+    return image.getBoundingClientRect();
+  }
+  function shrinkPhoto(target){
+    const figure=viewer.querySelector('figure'),zoom=el('zoom');
+    const from=zoom.getBoundingClientRect();
+    if(!from.width || !from.height || !target?.width || !target.height)return;
+    // Freeze a partially expanded or zoomed photo at its current size.
+    const x=from.x+from.width/2,y=from.y+from.height/2;
+    viewer.classList.add('returning');
+    figure.getAnimations().forEach(a=>a.cancel());
+    figure.style.setProperty('--left',x+'px');
+    figure.style.setProperty('--top-img',y+'px');
+    figure.style.setProperty('--width',from.width+'px');
+    const dx=target.x+target.width/2-x,dy=target.y+target.height/2-y;
+    const scale=Math.max(target.width/from.width,target.height/from.height);
+    const insetX=Math.max(0,50*(1-target.width/(from.width*scale)));
+    const insetY=Math.max(0,50*(1-target.height/(from.height*scale)));
+    return zoom.animate([
+      {transform:'translate3d(0,0,0) scale(1)',clipPath:'inset(0% 0% round 11px)',opacity:1},
+      {opacity:1,offset:.92},
+      {transform:'translate3d('+dx+'px,'+dy+'px,0) scale('+scale+')',
+        clipPath:'inset('+insetY+'% '+insetX+'% round '+(view==='grid'?12:6)/scale+'px)',opacity:0}
+    ],{duration:410,easing:'cubic-bezier(.34,.01,.22,1)',fill:'both'});
+  }
   function closePhoto(restore=true){
-    if(!active)return;
+    if(!active || (closing && restore))return;
+    if(restore){
+      const letter=notes||linkedIndex!==-1;
+      const target=letter?null:returnTarget();
+      if(!reduce.matches && viewer.animate){
+        const layer=notes?viewer:letterLayer;
+        closing=letter ? layer.animate([
+          {opacity:getComputedStyle(layer).opacity,translate:'0 0'},
+          {opacity:0,translate:'0 10px'}
+        ],{duration:210,easing:'ease-in',fill:'both'}) : shrinkPhoto(target);
+        if(closing){
+          closing.onfinish=closing.oncancel=()=>finishClose(true);
+          return;
+        }
+      }
+    }
+    finishClose(restore);
+  }
+  function finishClose(restore){
+    if(closing){
+      closing.onfinish=closing.oncancel=null;
+      closing.cancel();
+      closing=null;
+      viewer.classList.remove('returning');
+    }
     if(notes||linkedIndex!==-1){
       reader.hidden=letterLayer.hidden=navigation.hidden=true;
       reflowLetter=null;
@@ -695,6 +765,7 @@ function mount(data, query = '', outgoing = null) {
     if(restore&&previous?.isConnected)previous.focus({preventScroll:true});
   }
   function move(step){
+    if(closing)return;
     if(linkedIndex!==-1){showLinkedNote(linkedIndex+step);return}
     const list=view==='list'?results:view==='grid'?gridPhotos():selection;
     if(!list.includes(active)||list.length<2)return;
@@ -713,6 +784,7 @@ function mount(data, query = '', outgoing = null) {
     else if(y>65&&Math.abs(x)<y&&!e.target.closest('#letter-reader')){justSwiped=true;closePhoto()}
   });
   viewer.addEventListener('click',e=>{
+    if(closing)return;
     if(justSwiped){justSwiped=false;return}
     if(e.target.closest('#zoom')){
       if(enlarged)closePhoto();
@@ -720,7 +792,6 @@ function mount(data, query = '', outgoing = null) {
     }else if(!e.target.closest('figcaption,#photo-note,#letter-reader,#letter-header'))closePhoto();
   });
   function closeMenu(){
-    closeViews();
     el('months').classList.remove('open');
     all('.rail.open').forEach(n=>n.classList.remove('open'));
     all('[data-menu]').forEach(n=>n.setAttribute('aria-expanded','false'));
@@ -741,6 +812,7 @@ function mount(data, query = '', outgoing = null) {
   all('[data-menu]').forEach(b=>b.onclick=()=>toggleMenu(b.dataset.menu,b));
   el('scrim').onclick=closeMenu;
   function manage(mode='edit'){
+    motion.stop();
     closeMenu();
     const noteCategory=notes?archive[slugs.indexOf(view==='grid'?gridFilter:albumFilter)]?.name:undefined;
     showManager({ albums:archive, mode, notes, noteCategory, photoAlbums:data.photos, notesByPhoto, onChange:async () => {
@@ -761,7 +833,7 @@ function mount(data, query = '', outgoing = null) {
   el('manage').onclick=()=>manage();
   el('upload').onclick=()=>manage('upload');
   document.addEventListener('keydown',e=>{
-    if(document.querySelector('dialog[open]')||e.target===switcher)return;
+    if(document.querySelector('dialog[open]'))return;
     if(e.key==='Escape'){
       if(active)closePhoto();
       else if(document.querySelector('.open'))closeMenu();
@@ -802,10 +874,10 @@ function mount(data, query = '', outgoing = null) {
       if(!front)stack.classList.add('empty-paper');
       if(rest.length)covers.push(rest.pop());
       if(rest.length)covers.push(rest[Math.floor(rest.length/2)]);
-      for(const p of covers){
-        if(notes){stack.append(letterCard(p));continue}
-        const cover=make('img');
-        cover.alt='';cover.decoding='async';setImage(cover,p.src);
+      for(const [rank,p] of covers.entries()){
+        const cover=notes?letterCard(p):make('img');
+        if(!notes){cover.alt='';cover.decoding='async';setImage(cover,p.src)}
+        pageCards.push({p,node:cover,album:archive[i].name,rank});
         stack.append(cover);
       }
       const info=make('div',null,'album-info');
@@ -844,7 +916,7 @@ function mount(data, query = '', outgoing = null) {
     el('found').textContent=text?countPhotos(results.length):'';
     el('no-results').hidden=!photos.length||!!results.length;
   }
-  search.oninput=()=>{if(view==='list'){findPhotos();shell.scrollTop=0}};
+  search.oninput=()=>{if(view==='list'){motion.stop();findPhotos();shell.scrollTop=0}};
   el('clear-search').onclick=()=>{search.value='';search.oninput();search.focus()};
   search.onkeydown=e=>{
     if(e.key==='Escape'){
@@ -870,6 +942,7 @@ function mount(data, query = '', outgoing = null) {
         addNoteBadge(button,p);
       }
       button.setAttribute('aria-label',previewLabel(p));
+      pageCards.push({p,node:button.children[0]});
       if(!list)button.append(make('time',dateText(p)));
       button.onclick=()=>openPhoto(p,button);
       grid.append(button);
@@ -878,55 +951,24 @@ function mount(data, query = '', outgoing = null) {
     content.append(grid);
     if(list)findPhotos();
   }
-  const switcher=el('view-switch');
   const views=el('views');
   const options=all('#views [data-view]');
   function syncViews(){
-    switcher.value=view==='grid'?'albums':view;
-    views.dataset.current=switcher.value;
-    el('view-label').textContent=({albums:'Album view',list:'List view'})[switcher.value]||'Heart view';
-    for(const b of options)b.setAttribute('aria-current',String(b.dataset.view===switcher.value));
+    const current=view==='grid'?'albums':view;
+    views.dataset.current=current;
+    for(const b of options)b.setAttribute('aria-current',String(b.dataset.view===current));
   }
-  function closeViews(){
-    views.hidden=!compact.matches;
-    switcher.setAttribute('aria-expanded','false');
-  }
-  function showViews(){
-    closeMenu();
-    views.hidden=false;
-    switcher.setAttribute('aria-expanded','true');
-  }
-  switcher.onclick=()=>views.hidden?showViews():closeViews();
-  for(const b of options)b.onclick=()=>{
-    closeViews();
-    if(!compact.matches)switcher.focus({preventScroll:true});
-    go(b.dataset.view);
-  };
-  function menuKeys(e){
-    if(compact.matches){
-      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
-      e.preventDefault();
-      const i=options.indexOf(document.activeElement);
-      const next=e.key==='Home'?0:e.key==='End'?options.length-1:
-        (i+(e.key==='ArrowLeft'?-1:1)+options.length)%options.length;
-      options[next].focus({preventScroll:true});
-      return;
-    }
-    if(e.key==='Escape'&&!views.hidden){
-      e.stopPropagation();closeViews();switcher.focus();return;
-    }
-    if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+  for(const b of options)b.onclick=()=>go(b.dataset.view);
+  views.onkeydown=e=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
     e.preventDefault();
-    if(views.hidden)showViews();
-    const index=options.indexOf(document.activeElement);
-    const last=options.length-1;
-    const target=e.key==='Home'?0:e.key==='End'?last:e.key==='ArrowUp'?(index<=0?last:index-1):(index+1)%options.length;
-    options[target].focus();
-  }
-  switcher.onkeydown=views.onkeydown=menuKeys;
-  for(const type of ['pointerdown','focusin'])document.addEventListener(type,e=>{
-    if(!compact.matches&&!views.hidden&&!e.target.closest('.view-switch'))closeViews();
-    if(type==='focusin'&&!e.target.closest('#months,[data-menu],.rail')&&el('months').classList.contains('open'))closeMenu();
+    const i=options.indexOf(document.activeElement);
+    const next=e.key==='Home'?0:e.key==='End'?options.length-1:
+      (i+(e.key==='ArrowLeft'?-1:1)+options.length)%options.length;
+    options[next].focus({preventScroll:true});
+  };
+  document.addEventListener('focusin',e=>{
+    if(!e.target.closest('#months,[data-menu],.rail')&&el('months').classList.contains('open'))closeMenu();
   },{signal});
   // The desktop rail and compact calendar share the same month keys and filters.
   const railPrev=el('rail-prev'), railNext=el('rail-next');
@@ -975,7 +1017,7 @@ function mount(data, query = '', outgoing = null) {
   }
   el('prev-year').onclick=()=>{calendarYear--;renderCalendar()};
   el('next-year').onclick=()=>{calendarYear++;renderCalendar()};
-  let albumScroll=0;
+  let albumScroll=0, mounted=false;
   let slide;
   function switchCollection(){
     if(reduce.matches || !stage.animate || active)return mount(data);
@@ -1021,8 +1063,9 @@ function mount(data, query = '', outgoing = null) {
     slide.onfinish=slide.oncancel=finish;
   }
   function refresh(){
-    if(notesRoute()!==notes){switchCollection();return}
+    if(notesRoute()!==notes){motion.stop();switchCollection();return}
     slide?.finish();
+    const fromViewer=!!active;
     closePhoto(false);closeMenu();
     const key=notes?location.hash.replace(/^#notes\/?/,''):location.hash.slice(1);
     const before=view;
@@ -1030,6 +1073,8 @@ function mount(data, query = '', outgoing = null) {
     const child=key.startsWith('albums/')?key.slice(7):'';
     gridFilter=slugs.includes(child)?child:'';
     view=gridFilter?'grid':(key==='albums'||child)?'albums':(key==='grid'||key==='list')?'list':'';
+    const start=mounted && !fromViewer && before!==view ? motion.capture(before,pageCards) : null;
+    if(!start)motion.stop();
     syncViews();
     el('search-area').hidden=view!=='list';
     el('no-results').hidden=true;
@@ -1039,14 +1084,18 @@ function mount(data, query = '', outgoing = null) {
     page.hidden=!view;
     el('cloud').inert=!!view;
     content.replaceChildren();
+    pageCards.length=0;
     if(view){
       if(view==='albums')showAlbums();else showGrid(view==='list');
       shell.scrollTop=before==='grid'&&view==='albums'?albumScroll:0;
       page.focus({preventScroll:true});
     }else{
       shell.scrollTop=0;
+      if(before)cloud.classList.add('switched');
       choose(key);
     }
+    if(start)motion.play(start,view,pageCards);
+    mounted=true;
   }
   function go(key){
     const hash=route(key);
@@ -1078,6 +1127,7 @@ function mount(data, query = '', outgoing = null) {
     if(frame!=null)return;
     frame=requestAnimationFrame(()=>{
       frame=null;
+      motion.checkSize();
       if(compact.matches && !view){
         cloud.classList.add('resizing');
         cancelAnimationFrame(restore);

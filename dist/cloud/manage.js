@@ -56,6 +56,7 @@ export function showManager({ albums, mode='edit', notes=false, noteCategory, ph
   let writing = false;
   let preparing = false;
   let closed = false;
+  let removed = false;
   let openPicker;
   let cancelPhotos;
   let pickerNumber = 0;
@@ -68,7 +69,7 @@ export function showManager({ albums, mode='edit', notes=false, noteCategory, ph
   const heading = element('div', 'pm-heading');
   const title = element('h2', '', 'Edit photos');
   title.id = 'pm-title';
-  const close = headerButton('Close', () => dlg.close(), 'pm-cross', 'M4.5 4.5l15 15m0-15-15 15');
+  const close = headerButton('Close', dismiss, 'pm-cross', 'M4.5 4.5l15 15m0-15-15 15');
 
   const body = element('div', 'pm-body');
   const footer = element('div', 'pm-footer');
@@ -91,11 +92,12 @@ export function showManager({ albums, mode='edit', notes=false, noteCategory, ph
     if (event.target !== dlg || writing || preparing || pendingPhoto || cancelPhotos || (notes && body.querySelector('form'))) return;
     const rect = dlg.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right ||
-        event.clientY < rect.top || event.clientY > rect.bottom) dlg.close();
+        event.clientY < rect.top || event.clientY > rect.bottom) dismiss();
   });
   dlg.addEventListener('cancel', event => {
-    if (writing || cancelPhotos) event.preventDefault();
-    cancelPhotos?.();
+    event.preventDefault();
+    if (cancelPhotos) cancelPhotos();
+    else dismiss();
   });
   dlg.addEventListener('close', finish, { once: true });
 
@@ -133,12 +135,29 @@ export function showManager({ albums, mode='edit', notes=false, noteCategory, ph
   function scheduleFit() {
     if (frame == null) frame = requestAnimationFrame(fitSheet);
   }
-  function finish() {
-    if (closed) return;
+  function dismiss() {
+    if (writing || closed) return;
+    if (!dlg.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return finish();
+    // Keep the modal in the top layer until it clears the screen. Starting
+    // at its current position also handles Close during the opening slide.
+    const transform = getComputedStyle(dlg).transform;
+    stopEditing();
+    dlg.inert = true;
+    const exit = dlg.animate([{transform}, {transform:'translateY(100vh)'}], {
+      duration:260, easing:'cubic-bezier(.38,0,.4,1)', fill:'forwards'
+    });
+    exit.onfinish = exit.oncancel = finish;
+  }
+  function stopEditing() {
     closed = true;
     viewport?.removeEventListener('resize', scheduleFit);
     viewport?.removeEventListener('scroll', scheduleFit);
     if (frame != null) cancelAnimationFrame(frame);
+  }
+  function finish() {
+    if (removed) return;
+    removed = true;
+    if (!closed) stopEditing();
     if (dlg.open) dlg.close();
     dlg.remove();
     if (pendingPhoto) URL.revokeObjectURL(pendingPhoto.url);
@@ -182,7 +201,7 @@ export function showManager({ albums, mode='edit', notes=false, noteCategory, ph
     return result;
   }
 
-  async function save(path, method, data, onSaved = finish) {
+  async function save(path, method, data, onSaved = dismiss) {
     if (writing || closed) return;
     busy(true);
     announce(method === 'POST' && !notes ? 'Uploading…' : 'Saving…');

@@ -61,22 +61,46 @@ gallery-collection{display:block;flex:none}
 header,.toolbar{display:flex;align-items:center}
 #gallery-title{color:var(--ink);font:500 clamp(23px,2.55vw,36px)/1 var(--title-font);letter-spacing:-.04em;text-shadow:none;white-space:nowrap;padding-top:.12em}
 .actions{display:flex;align-items:center;gap:var(--bar-gap)}
-.actions button.pill,#manage,#view-switch,.linked-note strong{
+.actions button.pill,#manage,.linked-note strong{
  font:400 15px/1 var(--title-font);background:var(--quiet);color:var(--ink);border:0;letter-spacing:0;border-radius:12px;box-shadow:none;height:35px;margin:0;padding:3px 14px 0;transition:background .2s
 }
-#view-switch{height:40px;min-width:0;display:flex;gap:16px;align-items:center;font-size:17px;padding-inline:15px}
-@media(hover:hover){#view-switch:hover,.actions button.pill:hover,#manage:hover,.linked-note:hover strong{background:var(--hover)}}
+@media(hover:hover){.actions button.pill:hover,#manage:hover,.linked-note:hover strong{background:var(--hover)}}
 .chevron{content:"";display:inline-block;width:7px;height:7px;border:solid currentColor;border-width:0 1.4px 1.4px 0;transform:translateY(-4px) rotate(45deg);transition:transform .18s}
 [aria-expanded=true] .chevron{transform:translateY(-1px) rotate(225deg)}
 .flyout{color:var(--ink);background:var(--surface);border-radius:17px;box-shadow:var(--shade);padding:6px;animation:appear .16s both}
-#views{position:absolute;left:0;top:calc(100% + 7px);width:190px;max-height:65dvh;overflow:auto}
-#views button{display:flex;width:100%;align-items:center;gap:11px;font:400 17px/1 var(--title-font);padding:14px 11px 12px;border-radius:12px}
-#views svg{position:static;display:block;transform:none;width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;margin-top:-3px}
-#views [aria-current=true]:after{content:"";width:10px;height:5px;border-left:1.6px solid;border-bottom:1.6px solid;transform:translateY(-3px) rotate(-45deg);margin-left:auto}
-#views button:is(:hover,:focus-visible),#views [aria-current=true],#months button:enabled:hover{background:var(--quiet)}
+#months button:enabled:hover{background:var(--quiet)}
+/* The view toggle stays at the top left on desktop and joins the toolbar on phones. */
+@media(min-width:920px) and (min-height:560px){
+ .view-switch{position:fixed;left:var(--edge);top:var(--top);z-index:22;width:120px;padding-block:var(--bar-pad)}
+}
+#views{
+ position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+ height:var(--control-height,35px);background:var(--quiet);border-radius:99px
+}
+#views::before{
+ content:"";position:absolute;top:3px;left:3px;width:calc(100% / 3 - 6px);
+ height:calc(100% - 6px);border-radius:99px;background:var(--thumb);
+ box-shadow:0 1px 2px #0001;transition:transform .22s var(--ease),background .18s
+}
+#views[data-current=albums]::before{transform:translateX(calc(100% + 6px))}
+#views[data-current=list]::before{transform:translateX(calc(200% + 12px))}
+#views button{
+ position:relative;display:grid;place-items:center;color:var(--muted);
+ border-radius:99px;outline-offset:-3px;touch-action:manipulation;transition:color .18s
+}
+#views button[aria-current=true]{color:var(--ink)}
+@media(hover:hover){#views button:hover{color:var(--ink)}}
+#views button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#views svg{display:block;width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #photos:after{background:color-mix(in srgb,var(--bg) 79%,transparent)}
 /* Slide the two collections as complete layers. Their individual cards keep drifting. */
 #photos.switched{animation-duration:0s,17s;animation-delay:0s,0s}
+/* Fixed in viewport coordinates, above the page and beneath the controls. */
+.view-motion{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2}
+.view-motion > :is(img,.letter-card){position:absolute;left:0;top:0;display:block;transform-origin:center;transition:none}
+.view-motion > img{border-radius:5%;object-fit:cover}
+#photos.rearranging,#photos.rearranging .drift{animation-play-state:paused}
+#photos.rearranging :is(.photo,.drift,.letter-card),#photos.rearranging:after{transition:none}
 .leaving-heart{position:absolute;inset:0;isolation:isolate;overflow:hidden;pointer-events:none}
 .leaving-heart:not(.show-notes) .note-badge{display:none}
 .leaving-heart.filtered::after{content:"";position:absolute;inset:0;z-index:500;background:color-mix(in srgb,var(--bg) 79%,transparent)}
@@ -176,8 +200,6 @@ body.reading #gallery-shell{overflow-x:hidden}
    display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr) minmax(0,3fr);
    width:100%;align-items:center;pointer-events:auto
  }
- .view-switch{position:static}
- #view-switch{display:none}
  .actions button.pill,#manage{
    position:relative;flex:1 1 auto;height:var(--control-height);min-height:0;
    font-size:clamp(14px,3.85vw,16px);white-space:nowrap;border-radius:11px;
@@ -185,29 +207,17 @@ body.reading #gallery-shell{overflow-x:hidden}
  }
  header .actions button::after,header #collection-toggle::after{content:"";position:absolute;inset:-3px 0}
  /* Each segment fills its share of the track, including on narrow phones. */
- #views,header #collection-toggle{
+ header #collection-toggle{
    position:relative;inset:auto;display:grid;grid-template-columns:repeat(var(--segments),minmax(0,1fr));
    place-items:center;width:100%;height:var(--control-height);max-height:none;padding:0;
    overflow:visible;background:var(--quiet);box-shadow:none;border-radius:99px;animation:none
  }
- #views{--segments:3}
  header #collection-toggle{--segments:2;--shift:calc(100% + 6px)}
- #views::before,header #collection-toggle::before{
+ header #collection-toggle::before{
    content:"";position:absolute;top:3px;left:3px;width:calc(100% / var(--segments) - 6px);
    height:calc(100% - 6px);border-radius:99px;background:var(--thumb);
    box-shadow:0 1px 2px #0001;transition:transform .22s var(--ease),background .18s
  }
- #views[data-current=albums]::before{transform:translateX(calc(100% + 6px))}
- #views[data-current=list]::before{transform:translateX(calc(200% + 12px))}
- #views button{
-   position:relative;justify-content:center;color:var(--muted);
-   height:var(--control-height);padding:0;gap:0;outline-offset:-3px;touch-action:manipulation
- }
- #views button:is(:hover,:focus-visible,[aria-current=true]){background:transparent}
- #views button[aria-current=true]{color:var(--ink)}
- #views [aria-current=true]::after{content:none}
- #views button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
- #views svg{width:17px;height:17px;margin:0;stroke-width:1.9}
  header #collection-toggle svg{width:16px;height:16px}
  #compact button{font-size:clamp(12px,3.48vw,15px)}
  #compact .random-pair{flex:1;min-width:clamp(74px,23.5vw,95px)}
@@ -294,6 +304,13 @@ body.reading #gallery-shell{overflow-x:hidden}
 #caption,#dismiss{color:var(--ink);text-shadow:none}
 #caption time{color:var(--muted);font-size:13px}
 #viewer,body.viewing:not(.reading) #viewer{background:var(--bg)}
+/* Reveal the gallery underneath the returning print. Only the photo moves. */
+body.viewing #viewer.returning{background:transparent}
+#viewer.returning::before{
+ content:"";position:absolute;inset:0;background:var(--bg);animation:appear .31s ease-in reverse both
+}
+#viewer.returning figure{transition:none}
+#viewer.returning :is(#caption,#photo-note,#dismiss){animation:appear .12s ease-in reverse both;pointer-events:none}
 @media(max-width:600px){
  .albums{gap:12px}.album{padding:23px 8px 15px;border-radius:16px}
  .album-info strong{font-size:17px}.album-info span{font-size:12px}
@@ -323,7 +340,8 @@ body.reading #gallery-shell{overflow-x:hidden}
 }
 #photo-manager[open]{animation:rise .34s var(--ease) both}
 @keyframes rise{from{transform:translateY(100%)}to{transform:none}}
-#photo-manager::backdrop{background:#10101266;backdrop-filter:blur(5px)}
+#photo-manager::backdrop{background:#10101266;backdrop-filter:blur(5px);transition:opacity .24s ease}
+#photo-manager[inert]::backdrop{opacity:0}
 #photo-manager .pm-heading{background:var(--surface);padding-block:17px 12px}
 #photo-manager .pm-cross:hover{background:var(--quiet);color:var(--ink)}
 #photo-manager h2{font:500 29px var(--title-font);letter-spacing:-.04em}
